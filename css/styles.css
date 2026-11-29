@@ -66,6 +66,7 @@ body {
         font-size: clamp(1.35rem, 4.8vw, 1.75rem);
         line-height: 1.15;
         letter-spacing: -0.01em;
+        text-wrap: balance;
     }
 
     & .brand__tagline {
@@ -695,8 +696,8 @@ body {
 
 /* Vapor del encabezado: volutas suaves que suben, se expanden y se disuelven */
 .hero__steam {
-    /* Crema cálida en modo oscuro (se ve como vapor), caramelo en modo claro */
-    --steam-color: light-dark(oklch(0.60 0.12 62), oklch(0.92 0.035 82));
+    /* Gris cálido tenue en modo claro (vapor sutil), crema cálida en modo oscuro */
+    --steam-color: light-dark(oklch(0.76 0.015 70 / 0.45), oklch(0.92 0.035 82));
 
     position: absolute;
     top: 0;
