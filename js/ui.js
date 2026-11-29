@@ -156,7 +156,7 @@ export function renderStoreStatus(el, schedule) {
         const sep = document.createElement('span');
         sep.className = 'status-pill__sep';
         sep.setAttribute('aria-hidden', 'true');
-        sep.textContent = '·';
+        sep.textContent = ' · ';
 
         const time = document.createElement('span');
         time.className = 'status-pill__time';
