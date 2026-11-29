@@ -174,9 +174,12 @@ export function renderMenu(containerEl, items, handlers) {
             const row = document.createElement('div');
             row.className = `menu-item${item.disponible ? '' : ' is-unavailable'}`;
 
+            const formattedPrice = formatCOP(item.precio);
+
             const main = document.createElement('button');
             main.type = 'button';
             main.className = 'menu-item__main';
+            main.setAttribute('aria-label', `Ver ${item.nombre}, ${formattedPrice}`);
             main.addEventListener('click', () => handlers.onOpen(item));
 
             const info = document.createElement('div');
@@ -185,40 +188,36 @@ export function renderMenu(containerEl, items, handlers) {
             const nameRow = document.createElement('div');
             nameRow.className = 'menu-item__name';
             nameRow.textContent = item.nombre;
-
-            if (item.destacado && item.disponible) {
-                const badge = document.createElement('span');
-                badge.className = 'badge-featured';
-                badge.textContent = 'Recomendado';
-                nameRow.appendChild(badge);
-            }
-
             info.appendChild(nameRow);
 
-            if (item.opciones && item.opciones.length) {
-                const hint = document.createElement('div');
-                hint.className = 'menu-item__hint';
-                hint.textContent = item.opciones.join(' · ');
-                info.appendChild(hint);
+            const showFeatured = Boolean(item.destacado && item.disponible);
+            const hasOptions = Boolean(item.opciones && item.opciones.length);
+            if (showFeatured || hasOptions) {
+                const sub = document.createElement('div');
+                sub.className = 'menu-item__sub';
+                if (showFeatured) {
+                    const feat = document.createElement('span');
+                    feat.className = 'menu-item__featured';
+                    feat.textContent = 'Recomendado';
+                    sub.appendChild(feat);
+                    if (hasOptions) {
+                        sub.append(` · ${item.opciones.join(' · ')}`);
+                    }
+                } else {
+                    sub.textContent = item.opciones.join(' · ');
+                }
+                info.appendChild(sub);
             }
+
+            main.append(createThumb(item), info);
 
             const right = document.createElement('div');
             right.className = 'menu-item__right';
 
             const price = document.createElement('span');
             price.className = 'menu-item__price';
-            price.textContent = formatCOP(item.precio);
+            price.textContent = formattedPrice;
             right.appendChild(price);
-
-            if (!item.disponible) {
-                const sold = document.createElement('span');
-                sold.className = 'menu-item__soldout';
-                sold.textContent = 'Agotado hoy';
-                right.appendChild(sold);
-            }
-
-            main.append(createThumb(item), info, right);
-            row.appendChild(main);
 
             if (item.disponible) {
                 const add = document.createElement('button');
@@ -228,9 +227,15 @@ export function renderMenu(containerEl, items, handlers) {
                 add.textContent = '+';
                 add.setAttribute('aria-label', `Agregar ${item.nombre} al pedido`);
                 add.addEventListener('click', () => handlers.onQuickAdd(item));
-                row.appendChild(add);
+                right.appendChild(add);
+            } else {
+                const sold = document.createElement('span');
+                sold.className = 'menu-item__soldout';
+                sold.textContent = 'Agotado hoy';
+                right.appendChild(sold);
             }
 
+            row.append(main, right);
             listWrap.appendChild(row);
         }
 

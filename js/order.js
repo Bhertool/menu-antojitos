@@ -72,8 +72,16 @@ export function initOrder({ cart, getItems, business, toastEl }) {
     function syncBadges() {
         document.querySelectorAll('[data-add-id]').forEach(btn => {
             const qty = cart.qtyForItem(btn.dataset.addId);
-            if (qty > 0) btn.dataset.qty = String(qty);
-            else btn.removeAttribute('data-qty');
+            const row = btn.closest('.menu-item');
+            if (qty > 0) {
+                btn.dataset.qty = String(qty);
+                btn.textContent = `×${qty} +`;
+                if (row) row.classList.add('is-in-cart');
+            } else {
+                btn.removeAttribute('data-qty');
+                btn.textContent = '+';
+                if (row) row.classList.remove('is-in-cart');
+            }
         });
     }
 

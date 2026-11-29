@@ -31,6 +31,8 @@ const els = {
     themeToggle: document.querySelector('#themeToggle'),
     themeIcon: document.querySelector('#themeIcon'),
     searchInput: document.querySelector('#searchInput'),
+    menuHint: document.querySelector('#menuHint'),
+    closeHintBtn: document.querySelector('#closeHintBtn'),
     categoryStrip: document.querySelector('#categoryStrip'),
     menuContainer: document.querySelector('#menuContainer'),
     detailDialog: document.querySelector('#detailDialog'),
@@ -42,6 +44,30 @@ const cart = createCart();
 let order = null;
 
 const THEME_COLORS = { dark: '#1a0f09', light: '#fdf6ea' };
+const HINT_KEY = 'antojitos_hint_v1';
+
+function dismissMenuHint() {
+    if (els.menuHint) els.menuHint.hidden = true;
+    try {
+        localStorage.setItem(HINT_KEY, '1');
+    } catch {
+        // Ignorar si el almacenamiento local está restringido
+    }
+}
+
+function initMenuHint() {
+    if (!els.menuHint || !els.closeHintBtn) return;
+    let dismissed = false;
+    try {
+        dismissed = Boolean(localStorage.getItem(HINT_KEY));
+    } catch {
+        dismissed = false;
+    }
+    if (!dismissed && cart.lines().length === 0) {
+        els.menuHint.hidden = false;
+    }
+    els.closeHintBtn.addEventListener('click', dismissMenuHint);
+}
 
 function initBranding() {
     const b = CONFIG.BUSINESS;
@@ -99,6 +125,7 @@ function getFilteredItems() {
 
 function handleAdd(item, option, qty) {
     cart.add(item.id, option, qty);
+    dismissMenuHint();
     const label = qty > 1 ? `${qty} × ${item.nombre}` : item.nombre;
     showToast(els.toast, `Agregado: ${label}`);
 }
@@ -106,11 +133,12 @@ function handleAdd(item, option, qty) {
 const menuHandlers = {
     onOpen: item => openDetailSheet(els.detailDialog, item, handleAdd),
     onQuickAdd: item => {
-        // Si hay que elegir una opción, se abre el detalle; si no, se agrega directo
-        if (item.opciones && item.opciones.length) {
+        // Sin opciones o con 1 sola opción: agrega directo; con varias: abre el detalle
+        const options = item.opciones || [];
+        if (options.length > 1) {
             openDetailSheet(els.detailDialog, item, handleAdd);
         } else {
-            handleAdd(item, null, 1);
+            handleAdd(item, options.length === 1 ? options[0] : null, 1);
         }
     }
 };
@@ -205,6 +233,7 @@ function registerServiceWorker() {
 
 initBranding();
 initTheme();
+initMenuHint();
 order = initOrder({
     cart,
     getItems: () => state.items,
