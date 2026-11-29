@@ -202,7 +202,8 @@ button.option-chip {
     }
 
     &:disabled {
-        opacity: 0.5;
+        color: var(--ink-secondary);
+        background: var(--bg-elevated);
         cursor: default;
     }
 }
@@ -272,8 +273,14 @@ button.option-chip {
 }
 
 .btn-accent:disabled {
-    opacity: 0.5;
+    background: var(--bg-elevated);
+    border-color: var(--border-subtle);
+    color: var(--ink-secondary);
     cursor: not-allowed;
+
+    &:active {
+        transform: none;
+    }
 }
 
 /* ───────── Barra flotante del pedido ───────── */
