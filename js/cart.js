@@ -120,7 +120,7 @@ export const SERVICES = {
 const money = value => formatCOP(value).replace(/\s/g, '');
 
 /** Texto del pedido listo para WhatsApp (usa *negrita* de WhatsApp). */
-export function buildOrderMessage({ businessName, lines, total, customer }) {
+export function buildOrderMessage({ businessName, lines, total, customer, isOutOfHours = false }) {
     const service = SERVICES[customer.service] || SERVICES.aqui;
     const out = [`*Pedido para ${businessName}*`, ''];
 
@@ -144,6 +144,10 @@ export function buildOrderMessage({ businessName, lines, total, customer }) {
 
     if (customer.notes) {
         out.push('', `*Notas:* ${customer.notes}`);
+    }
+
+    if (isOutOfHours) {
+        out.push('', '_Pedido enviado fuera de horario_');
     }
 
     return out.join('\n');

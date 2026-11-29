@@ -10,6 +10,8 @@ export function formatCOP(value) {
     return copFormatter.format(Number(value) || 0);
 }
 
+const NBSP = '\u00A0';
+
 function parseMinutes(hhmm) {
     const [h, m] = String(hhmm || '').split(':').map(Number);
     if (Number.isNaN(h)) return null;
@@ -21,29 +23,34 @@ function format12h(hhmm) {
     if (mins === null) return '';
     const h24 = Math.floor(mins / 60) % 24;
     const m = mins % 60;
-    const suffix = h24 >= 12 ? 'p. m.' : 'a. m.';
+    const suffix = h24 >= 12 ? `p.${NBSP}m.` : `a.${NBSP}m.`;
     const h12 = h24 % 12 || 12;
-    return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+    return `${h12}:${String(m).padStart(2, '0')}${NBSP}${suffix}`;
 }
 
-export function renderStoreStatus(el, schedule) {
-    if (!el || !schedule) return;
-
-    const setPill = (isOpen, text) => {
-        el.hidden = false;
-        el.className = `status-pill ${isOpen ? 'is-open' : 'is-closed'}`;
-        el.innerHTML = '<span class="status-pill__dot" aria-hidden="true"></span><span></span>';
-        el.querySelector('span:last-child').textContent = text;
-    };
-
-    if (schedule.modo === 'ABIERTO') {
-        setPill(true, schedule.mensaje ? `Abierto · ${schedule.mensaje}` : 'Abierto ahora');
-        return;
+function findNextOpen(daysByNum, todayNum, startOffset) {
+    for (let offset = startOffset; offset <= 7; offset++) {
+        const next = daysByNum.get((todayNum + offset) % 7);
+        if (next && next.abierto && next.apertura) {
+            const time = format12h(next.apertura);
+            if (!time) continue;
+            const dayName = String(next.dia || '');
+            return {
+                shortDay: offset === 1 ? 'mañana' : dayName.slice(0, 3).toLowerCase(),
+                fullDay: offset === 1 ? 'mañana' : `el ${dayName.toLowerCase()}`,
+                time
+            };
+        }
     }
-    if (schedule.modo === 'CERRADO') {
-        setPill(false, schedule.mensaje ? `Cerrado · ${schedule.mensaje}` : 'Cerrado hoy');
-        return;
-    }
+    return null;
+}
+
+/**
+ * Función pura de horario en zona America/Bogota.
+ * Devuelve null si no hay horario cargado, o { isOpen, label, nextOpenText }.
+ */
+export function getStoreStatus(schedule, now = new Date()) {
+    if (!schedule) return null;
 
     const parts = new Intl.DateTimeFormat('en-US', {
         timeZone: 'America/Bogota',
@@ -51,15 +58,32 @@ export function renderStoreStatus(el, schedule) {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false
-    }).formatToParts(new Date());
+    }).formatToParts(now);
 
     const dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
     const todayNum = dayMap[parts.find(p => p.type === 'weekday')?.value];
     const hour = Number(parts.find(p => p.type === 'hour')?.value || 0) % 24;
     const minute = Number(parts.find(p => p.type === 'minute')?.value || 0);
     const nowMins = hour * 60 + minute;
-
     const daysByNum = new Map((schedule.dias || []).map(d => [Number(d.dia_num), d]));
+
+    if (schedule.modo === 'ABIERTO') {
+        return {
+            isOpen: true,
+            label: schedule.mensaje ? `Abierto · ${schedule.mensaje}` : 'Abierto ahora',
+            nextOpenText: ''
+        };
+    }
+
+    if (schedule.modo === 'CERRADO') {
+        const next = !schedule.mensaje ? findNextOpen(daysByNum, todayNum, 1) : null;
+        return {
+            isOpen: false,
+            label: schedule.mensaje ? `Cerrado · ${schedule.mensaje}` : 'Cerrado hoy',
+            nextOpenText: next ? `${next.fullDay} a las ${next.time}` : 'el próximo horario de atención'
+        };
+    }
+
     const today = daysByNum.get(todayNum);
 
     if (today && today.abierto) {
@@ -72,26 +96,81 @@ export function renderStoreStatus(el, schedule) {
                 : (nowMins >= openM && nowMins < closeM);
 
             if (isOpen) {
-                setPill(true, `Abierto · Hasta ${format12h(today.cierre)}`);
-                return;
+                return {
+                    isOpen: true,
+                    label: `Abierto · Hasta ${format12h(today.cierre)}`,
+                    nextOpenText: ''
+                };
             }
             if (nowMins < openM) {
-                setPill(false, `Cerrado · Abrimos hoy ${format12h(today.apertura)}`);
-                return;
+                const openTime = format12h(today.apertura);
+                return {
+                    isOpen: false,
+                    label: `Cerrado · Abrimos hoy ${openTime}`,
+                    nextOpenText: `hoy a las ${openTime}`
+                };
             }
         }
     }
 
-    for (let offset = 1; offset <= 7; offset++) {
-        const next = daysByNum.get((todayNum + offset) % 7);
-        if (next && next.abierto && next.apertura) {
-            const labelDia = offset === 1 ? 'mañana' : next.dia.slice(0, 3).toLowerCase();
-            setPill(false, `Cerrado · Abrimos ${labelDia} ${format12h(next.apertura)}`);
-            return;
-        }
+    const next = findNextOpen(daysByNum, todayNum, 1);
+    if (next) {
+        return {
+            isOpen: false,
+            label: `Cerrado · Abrimos ${next.shortDay} ${next.time}`,
+            nextOpenText: `${next.fullDay} a las ${next.time}`
+        };
     }
 
-    setPill(false, schedule.mensaje ? `Cerrado · ${schedule.mensaje}` : 'Cerrado');
+    return {
+        isOpen: false,
+        label: schedule.mensaje ? `Cerrado · ${schedule.mensaje}` : 'Cerrado',
+        nextOpenText: 'el próximo horario de atención'
+    };
+}
+
+export function renderStoreStatus(el, schedule) {
+    if (!el) return;
+    const status = getStoreStatus(schedule);
+    if (!status) {
+        el.hidden = true;
+        return;
+    }
+
+    el.hidden = false;
+    el.className = `status-pill ${status.isOpen ? 'is-open' : 'is-closed'}`;
+
+    const dot = document.createElement('span');
+    dot.className = 'status-pill__dot';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const textWrap = document.createElement('span');
+    textWrap.className = 'status-pill__text';
+
+    const sepIdx = status.label.indexOf(' · ');
+    if (sepIdx !== -1) {
+        const head = document.createElement('span');
+        head.className = 'status-pill__head';
+        head.textContent = status.label.slice(0, sepIdx);
+
+        const sep = document.createElement('span');
+        sep.className = 'status-pill__sep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '·';
+
+        const time = document.createElement('span');
+        time.className = 'status-pill__time';
+        time.textContent = status.label.slice(sepIdx + 3);
+
+        textWrap.append(head, sep, time);
+    } else {
+        const head = document.createElement('span');
+        head.className = 'status-pill__head';
+        head.textContent = status.label;
+        textWrap.appendChild(head);
+    }
+
+    el.replaceChildren(dot, textWrap);
 }
 
 export function renderCategories(stripEl, categories, activeCategory, onSelect) {

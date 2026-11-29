@@ -1,4 +1,4 @@
-import { formatCOP, showToast } from './ui.js';
+import { formatCOP, getStoreStatus, showToast } from './ui.js';
 import { SERVICES, MAX_QTY, resolveLines, orderTotal, orderCount, buildOrderMessage } from './cart.js';
 
 const CUSTOMER_KEY = 'antojitos_customer_v1';
@@ -33,8 +33,9 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
 /**
  * Conecta carrito + barra flotante + hoja del pedido.
  * getItems(): devuelve el menú vigente (para precios y disponibilidad).
+ * getSchedule(): devuelve el horario cargado (o null si no cargó).
  */
-export function initOrder({ cart, getItems, business, toastEl }) {
+export function initOrder({ cart, getItems, getSchedule, business, toastEl }) {
     const bar = document.querySelector('#cartBar');
     const barCount = document.querySelector('#cartCount');
     const barTotal = document.querySelector('#cartTotal');
@@ -42,6 +43,7 @@ export function initOrder({ cart, getItems, business, toastEl }) {
     const closeBtn = document.querySelector('#closeCartBtn');
     const linesEl = document.querySelector('#cartLines');
     const warning = document.querySelector('#cartWarning');
+    const closedNotice = document.querySelector('#cartClosedNotice');
     const form = document.querySelector('#orderForm');
     const nameInput = form.elements.name;
     const detailInput = form.elements.detail;
@@ -147,6 +149,20 @@ export function initOrder({ cart, getItems, business, toastEl }) {
         }
     }
 
+    function currentStoreStatus() {
+        return getStoreStatus(typeof getSchedule === 'function' ? getSchedule() : null);
+    }
+
+    function renderClosedNotice() {
+        if (!closedNotice) return;
+        const status = currentStoreStatus();
+        const isClosed = Boolean(status && !status.isOpen);
+        closedNotice.hidden = !isClosed;
+        if (isClosed) {
+            closedNotice.textContent = `Estamos cerrados. Tu pedido se atenderá desde ${status.nextOpenText}`;
+        }
+    }
+
     function render() {
         const lines = resolved();
         const count = orderCount(lines);
@@ -175,6 +191,7 @@ export function initOrder({ cart, getItems, business, toastEl }) {
         renderLines(lines);
         warning.hidden = !hasUnavailable;
         warning.textContent = 'Algunos productos se agotaron. Quítalos para poder enviar el pedido.';
+        renderClosedNotice();
         totalEl.textContent = formatCOP(total);
         submitBtn.disabled = !count || hasUnavailable;
         submitBtn.textContent = count ? `Enviar pedido por WhatsApp · ${formatCOP(total)}` : 'Enviar pedido por WhatsApp';
@@ -218,11 +235,13 @@ export function initOrder({ cart, getItems, business, toastEl }) {
         };
         saveCustomer(customer);
 
+        const storeStatus = currentStoreStatus();
         const message = buildOrderMessage({
             businessName: business.name,
             lines,
             total: orderTotal(lines),
-            customer
+            customer,
+            isOutOfHours: Boolean(storeStatus && !storeStatus.isOpen)
         });
 
         const url = `${business.whatsappUrl}?text=${encodeURIComponent(message)}`;
@@ -248,6 +267,7 @@ export function initOrder({ cart, getItems, business, toastEl }) {
             cart.prune(getItems());
             render();
         },
+        refreshStatus: renderClosedNotice,
         syncBadges
     };
 }

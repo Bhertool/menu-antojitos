@@ -237,6 +237,7 @@ initMenuHint();
 order = initOrder({
     cart,
     getItems: () => state.items,
+    getSchedule: () => state.schedule,
     business: CONFIG.BUSINESS,
     toastEl: els.toast
 });
@@ -244,5 +245,8 @@ initInteractions();
 registerServiceWorker();
 loadData();
 setInterval(() => {
-    if (state.schedule) renderStoreStatus(els.storeStatus, state.schedule);
+    if (state.schedule) {
+        renderStoreStatus(els.storeStatus, state.schedule);
+        if (order) order.refreshStatus();
+    }
 }, 60000);

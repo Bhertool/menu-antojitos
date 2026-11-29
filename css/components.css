@@ -456,6 +456,18 @@ body.has-cart .toast {
     font-weight: 600;
 }
 
+.cart-notice {
+    margin: 0.75rem 0 0;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid color-mix(in oklch, var(--accent) 32%, transparent);
+    background: var(--accent-soft);
+    color: var(--ink-primary);
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.38;
+}
+
 .order-form {
     display: grid;
     gap: 0.9rem;
