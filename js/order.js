@@ -202,6 +202,7 @@ export function initOrder({ cart, getItems, getSchedule, business, toastEl }) {
         render();
         dialog.scrollTop = 0;
         dialog.showModal();
+        dialog.focus({ preventScroll: true });
     }
 
     // ── Eventos ──

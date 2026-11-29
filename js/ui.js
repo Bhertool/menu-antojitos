@@ -453,6 +453,7 @@ export function openDetailSheet(dialogEl, item, onAdd) {
     refresh();
     dialogEl.scrollTop = 0;
     dialogEl.showModal();
+    dialogEl.focus({ preventScroll: true });
 }
 
 let toastTimer;
