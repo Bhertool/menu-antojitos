@@ -1,5 +1,6 @@
 export const CONFIG = {
 API_URL: 'https://script.google.com/macros/s/AKfycbzlAHDXaaJ3Gm23n8abJdFMRlHOOGktT9ow-jRvU7GWFZCqGO7hFCFEz5v0VrKYcdXu/exec',
+PORTFOLIO_URL: '',
 
 BUSINESS: {
     name: 'Antojitos y Algo Más',

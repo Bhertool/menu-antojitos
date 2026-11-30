@@ -293,6 +293,12 @@ body {
         border-color: color-mix(in oklch, var(--accent) 48%, transparent);
     }
 
+    &.is-addition:not(.is-unavailable) {
+        & .menu-item__right {
+            justify-content: center;
+        }
+    }
+
     &.is-unavailable {
         & .menu-item__thumb,
         & .menu-item__info,
@@ -494,6 +500,50 @@ body {
     color: var(--ink-secondary);
 }
 
+.dev-credit {
+    margin-top: 0.2rem;
+    display: flex;
+    justify-content: center;
+}
+
+.dev-credit__btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.25rem 0.75rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-secondary);
+    font: inherit;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    text-align: center;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+
+    &:hover {
+        background: var(--bg-elevated);
+
+        & .dev-credit__brand {
+            color: var(--accent);
+        }
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+}
+
+.dev-credit__brand {
+    color: var(--ink-primary);
+    font-weight: 700;
+    transition: color 0.2s ease;
+}
+
 /* Modal Bottom-Sheet nativo con @starting-style */
 .sheet {
     width: min(100%, 520px);
@@ -583,6 +633,16 @@ body {
     cursor: pointer;
     z-index: 2;
 
+    &::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        min-width: 44px;
+        min-height: 44px;
+        transform: translate(-50%, -50%);
+    }
+
     &:focus:not(:focus-visible) {
         outline: none;
     }
@@ -603,6 +663,7 @@ body {
     align-items: center;
     gap: 0.5rem;
     margin-bottom: 0.45rem;
+    padding-right: 2.5rem;
 }
 
 .badge-cat {

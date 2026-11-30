@@ -154,6 +154,11 @@
     </div>
 
     <p class="footer-note">Arma tu pedido aquí y envíalo por WhatsApp.</p>
+    <div class="dev-credit">
+      <button id="aboutTriggerBtn" class="dev-credit__btn" type="button" aria-haspopup="dialog" aria-controls="aboutDialog">
+        <span class="dev-credit__text">Desarrollado por <strong class="dev-credit__brand">Bhertool · Jhon Eyder Gil</strong></span>
+      </button>
+    </div>
   </footer>
 
   <!-- Bottom sheet nativo de detalle -->
@@ -184,15 +189,43 @@
         <span id="sheetOptionsLabel" class="sheet__options-label">Opciones disponibles</span>
         <div id="sheetOptions" class="chip-group"></div>
       </div>
+
+      <div id="sheetAdditionsWrap" class="sheet__options" hidden>
+        <span class="sheet__options-label">Adiciones (opcional)</span>
+        <div id="sheetAdditions" class="chip-group"></div>
+      </div>
     </div>
 
-    <div class="sheet__order">
+    <div id="sheetOrder" class="sheet__order">
       <div class="stepper" role="group" aria-label="Cantidad">
         <button id="qtyMinus" type="button" aria-label="Quitar uno">−</button>
         <output id="qtyValue" aria-live="polite">1</output>
         <button id="qtyPlus" type="button" aria-label="Agregar uno">+</button>
       </div>
       <button id="addToCartBtn" class="btn-accent btn-accent--block" type="button">Agregar al pedido</button>
+    </div>
+
+    <div id="sheetInfoNotice" class="sheet__info-notice" hidden>
+      Agrega esta adición al seleccionar cualquier plato del menú.
+    </div>
+  </dialog>
+
+  <!-- Hoja "Acerca de" -->
+  <dialog id="aboutDialog" class="sheet" aria-labelledby="aboutTitle" tabindex="-1">
+    <div class="sheet__handle" aria-hidden="true"></div>
+    <button id="closeAboutBtn" class="sheet__close" type="button" aria-label="Cerrar acerca de">✕</button>
+
+    <div class="sheet__body about-sheet">
+      <span class="badge-cat">Acerca de</span>
+      <h2 id="aboutTitle" class="sheet__title about-sheet__title">Bhertool Software a Medida</h2>
+      <p class="about-sheet__copy">© 2026 Bhertool Software a Medida – Jhon Eyder Gil. Todos los derechos reservados.</p>
+      <a
+        id="aboutPortfolioLink"
+        class="btn-accent btn-accent--block about-sheet__cta"
+        target="_blank"
+        rel="noopener noreferrer"
+        hidden
+      >Ver portafolio</a>
     </div>
   </dialog>
 

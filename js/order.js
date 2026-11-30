@@ -128,9 +128,18 @@ export function initOrder({ cart, getItems, getSchedule, business, toastEl }) {
             name.textContent = line.item.nombre;
             info.appendChild(name);
 
+            if (line.additions && line.additions.length) {
+                const adds = document.createElement('div');
+                adds.className = 'cart-line__additions';
+                adds.textContent = line.additions.map(a => `+ ${a.nombre}`).join(' · ');
+                info.appendChild(adds);
+            }
+
             const metaText = !line.available
-                ? 'Agotado hoy — quítalo para continuar'
-                : [line.option, `${formatCOP(line.price)} c/u`].filter(Boolean).join(' · ');
+                ? (line.itemAvailable === false
+                    ? 'Agotado hoy — quítalo para continuar'
+                    : 'Una adición se agotó hoy — quítalo para continuar')
+                : [line.option, `${formatCOP(line.unitPrice ?? line.price)} c/u`].filter(Boolean).join(' · ');
             const meta = document.createElement('div');
             meta.className = 'cart-line__meta';
             meta.textContent = metaText;

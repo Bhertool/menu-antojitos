@@ -6,7 +6,8 @@ import {
     renderError,
     renderStoreStatus,
     openDetailSheet,
-    showToast
+    showToast,
+    isAdditionItem
 } from './ui.js';
 import { createCart } from './cart.js';
 import { initOrder } from './order.js';
@@ -37,6 +38,10 @@ const els = {
     menuContainer: document.querySelector('#menuContainer'),
     detailDialog: document.querySelector('#detailDialog'),
     closeSheetBtn: document.querySelector('#closeSheetBtn'),
+    aboutTriggerBtn: document.querySelector('#aboutTriggerBtn'),
+    aboutDialog: document.querySelector('#aboutDialog'),
+    closeAboutBtn: document.querySelector('#closeAboutBtn'),
+    aboutPortfolioLink: document.querySelector('#aboutPortfolioLink'),
     toast: document.querySelector('#toast')
 };
 
@@ -123,22 +128,27 @@ function getFilteredItems() {
     });
 }
 
-function handleAdd(item, option, qty) {
-    cart.add(item.id, option, qty);
+function getAvailableAdditions() {
+    return state.items.filter(item => isAdditionItem(item) && item.disponible);
+}
+
+function handleAdd(item, option, qty, additions = []) {
+    cart.add(item.id, option, qty, additions);
     dismissMenuHint();
     const label = qty > 1 ? `${qty} × ${item.nombre}` : item.nombre;
     showToast(els.toast, `Agregado: ${label}`);
 }
 
 const menuHandlers = {
-    onOpen: item => openDetailSheet(els.detailDialog, item, handleAdd),
+    onOpen: item => openDetailSheet(els.detailDialog, item, handleAdd, getAvailableAdditions()),
     onQuickAdd: item => {
+        if (isAdditionItem(item)) return;
         // Sin opciones o con 1 sola opción: agrega directo; con varias: abre el detalle
         const options = item.opciones || [];
         if (options.length > 1) {
-            openDetailSheet(els.detailDialog, item, handleAdd);
+            openDetailSheet(els.detailDialog, item, handleAdd, getAvailableAdditions());
         } else {
-            handleAdd(item, options.length === 1 ? options[0] : null, 1);
+            handleAdd(item, options.length === 1 ? options[0] : null, 1, []);
         }
     }
 };
@@ -221,6 +231,35 @@ function initInteractions() {
     window.addEventListener('online', refreshLive);
 }
 
+function initAbout() {
+    if (!els.aboutDialog || !els.aboutTriggerBtn) return;
+
+    const portfolioUrl = String(CONFIG.PORTFOLIO_URL || '').trim();
+    if (els.aboutPortfolioLink) {
+        if (portfolioUrl) {
+            els.aboutPortfolioLink.href = portfolioUrl;
+            els.aboutPortfolioLink.hidden = false;
+        } else {
+            els.aboutPortfolioLink.removeAttribute('href');
+            els.aboutPortfolioLink.hidden = true;
+        }
+    }
+
+    els.aboutTriggerBtn.addEventListener('click', () => {
+        els.aboutDialog.scrollTop = 0;
+        els.aboutDialog.showModal();
+        els.aboutDialog.focus({ preventScroll: true });
+    });
+
+    if (els.closeAboutBtn) {
+        els.closeAboutBtn.addEventListener('click', () => els.aboutDialog.close());
+    }
+
+    els.aboutDialog.addEventListener('click', e => {
+        if (e.target === els.aboutDialog) els.aboutDialog.close();
+    });
+}
+
 // Service worker: la carta abre al instante y funciona sin señal
 function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
@@ -242,6 +281,7 @@ order = initOrder({
     toastEl: els.toast
 });
 initInteractions();
+initAbout();
 registerServiceWorker();
 loadData();
 setInterval(() => {

@@ -5,9 +5,18 @@ const copFormatter = new Intl.NumberFormat('es-CO', {
 });
 
 const MAX_QTY = 20;
+const ADDITIONS_RE = /^adiciones$/i;
 
 export function formatCOP(value) {
     return copFormatter.format(Number(value) || 0);
+}
+
+export function isAdditionCategory(category) {
+    return ADDITIONS_RE.test(String(category || '').trim());
+}
+
+export function isAdditionItem(item) {
+    return isAdditionCategory(item?.categoria);
 }
 
 const NBSP = '\u00A0';
@@ -232,8 +241,9 @@ export function renderMenu(containerEl, items, handlers) {
     }
 
     for (const [category, list] of grouped.entries()) {
+        const isAdditionsSection = isAdditionCategory(category);
         const section = document.createElement('section');
-        section.className = 'cat-section';
+        section.className = `cat-section${isAdditionsSection ? ' cat-section--additions' : ''}`;
 
         const heading = document.createElement('div');
         heading.className = 'cat-heading';
@@ -250,8 +260,9 @@ export function renderMenu(containerEl, items, handlers) {
         listWrap.className = 'item-list';
 
         for (const item of list) {
+            const isAddition = isAdditionItem(item);
             const row = document.createElement('div');
-            row.className = `menu-item${item.disponible ? '' : ' is-unavailable'}`;
+            row.className = `menu-item${item.disponible ? '' : ' is-unavailable'}${isAddition ? ' is-addition' : ''}`;
 
             const formattedPrice = formatCOP(item.precio);
 
@@ -270,18 +281,23 @@ export function renderMenu(containerEl, items, handlers) {
             info.appendChild(nameRow);
 
             const showFeatured = Boolean(item.destacado && item.disponible);
-            const hasOptions = Boolean(item.opciones && item.opciones.length);
-            if (showFeatured || hasOptions) {
+            const hasOptions = Boolean(!isAddition && item.opciones && item.opciones.length);
+            const showAdditionTag = Boolean(isAddition && item.disponible);
+            if (showFeatured || hasOptions || showAdditionTag) {
                 const sub = document.createElement('div');
-                sub.className = 'menu-item__sub';
+                sub.className = `menu-item__sub${showAdditionTag ? ' menu-item__sub--addition' : ''}`;
                 if (showFeatured) {
                     const feat = document.createElement('span');
                     feat.className = 'menu-item__featured';
                     feat.textContent = 'Recomendado';
                     sub.appendChild(feat);
-                    if (hasOptions) {
+                    if (showAdditionTag) {
+                        sub.append(' · Disponible en platos');
+                    } else if (hasOptions) {
                         sub.append(` · ${item.opciones.join(' · ')}`);
                     }
+                } else if (showAdditionTag) {
+                    sub.textContent = 'Disponible en platos';
                 } else {
                     sub.textContent = item.opciones.join(' · ');
                 }
@@ -298,7 +314,12 @@ export function renderMenu(containerEl, items, handlers) {
             price.textContent = formattedPrice;
             right.appendChild(price);
 
-            if (item.disponible) {
+            if (!item.disponible) {
+                const sold = document.createElement('span');
+                sold.className = 'menu-item__soldout';
+                sold.textContent = 'Agotado hoy';
+                right.appendChild(sold);
+            } else if (!isAddition) {
                 const add = document.createElement('button');
                 add.type = 'button';
                 add.className = 'menu-item__add';
@@ -307,11 +328,6 @@ export function renderMenu(containerEl, items, handlers) {
                 add.setAttribute('aria-label', `Agregar ${item.nombre} al pedido`);
                 add.addEventListener('click', () => handlers.onQuickAdd(item));
                 right.appendChild(add);
-            } else {
-                const sold = document.createElement('span');
-                sold.className = 'menu-item__soldout';
-                sold.textContent = 'Agotado hoy';
-                right.appendChild(sold);
             }
 
             row.append(main, right);
@@ -342,10 +358,10 @@ export function renderError(containerEl, message, onRetry) {
 }
 
 /**
- * Hoja de detalle. onAdd(item, opcionElegida|null, cantidad) se llama al
- * tocar "Agregar"; la hoja se cierra sola después.
+ * Hoja de detalle. onAdd(item, opcionElegida|null, cantidad, adiciones[]) se llama
+ * al tocar "Agregar"; la hoja se cierra sola después.
  */
-export function openDetailSheet(dialogEl, item, onAdd) {
+export function openDetailSheet(dialogEl, item, onAdd, availableAdditions = []) {
     const media = dialogEl.querySelector('#sheetMedia');
     const img = dialogEl.querySelector('#sheetImg');
     const cat = dialogEl.querySelector('#sheetCategory');
@@ -357,10 +373,16 @@ export function openDetailSheet(dialogEl, item, onAdd) {
     const optsWrap = dialogEl.querySelector('#sheetOptionsWrap');
     const optsLabel = dialogEl.querySelector('#sheetOptionsLabel');
     const optsBox = dialogEl.querySelector('#sheetOptions');
+    const addsWrap = dialogEl.querySelector('#sheetAdditionsWrap');
+    const addsBox = dialogEl.querySelector('#sheetAdditions');
+    const orderBar = dialogEl.querySelector('#sheetOrder');
+    const infoNotice = dialogEl.querySelector('#sheetInfoNotice');
     const qtyMinus = dialogEl.querySelector('#qtyMinus');
     const qtyPlus = dialogEl.querySelector('#qtyPlus');
     const qtyValue = dialogEl.querySelector('#qtyValue');
     const addBtn = dialogEl.querySelector('#addToCartBtn');
+
+    const isAddition = isAdditionItem(item);
 
     cat.textContent = item.categoria;
     title.textContent = item.nombre;
@@ -368,18 +390,31 @@ export function openDetailSheet(dialogEl, item, onAdd) {
     if (featured) featured.hidden = !(item.destacado && item.disponible);
     status.hidden = item.disponible;
 
-    // Foto completa, o placeholder si no hay foto / no cargó
-    media.hidden = false;
+    // Foto completa; en adiciones sin foto se oculta el bloque para mantener la hoja limpia
     if (item.foto_url) {
+        media.hidden = false;
         media.classList.remove('is-placeholder');
         img.src = item.foto_url;
         img.alt = item.nombre;
         media.style.setProperty('--photo-bg', `url("${item.foto_url}")`);
         img.onerror = () => {
-            media.classList.add('is-placeholder');
-            media.style.removeProperty('--photo-bg');
+            if (isAddition) {
+                media.hidden = true;
+                media.style.removeProperty('--photo-bg');
+            } else {
+                media.classList.add('is-placeholder');
+                media.style.removeProperty('--photo-bg');
+            }
         };
+    } else if (isAddition) {
+        media.hidden = true;
+        media.classList.remove('is-placeholder');
+        media.style.removeProperty('--photo-bg');
+        img.removeAttribute('src');
+        img.alt = '';
+        img.onerror = null;
     } else {
+        media.hidden = false;
         media.classList.add('is-placeholder');
         media.style.removeProperty('--photo-bg');
         img.removeAttribute('src');
@@ -394,15 +429,53 @@ export function openDetailSheet(dialogEl, item, onAdd) {
         desc.hidden = true;
     }
 
+    // Adiciones: hoja solo informativa, sin stepper ni botón "Agregar"
+    if (isAddition) {
+        optsBox.replaceChildren();
+        optsWrap.hidden = true;
+        if (addsBox) addsBox.replaceChildren();
+        if (addsWrap) addsWrap.hidden = true;
+        if (orderBar) orderBar.hidden = true;
+        if (infoNotice) infoNotice.hidden = false;
+        qtyMinus.onclick = null;
+        qtyPlus.onclick = null;
+        addBtn.onclick = null;
+
+        dialogEl.scrollTop = 0;
+        dialogEl.showModal();
+        dialogEl.focus({ preventScroll: true });
+        return;
+    }
+
+    if (orderBar) orderBar.hidden = false;
+    if (infoNotice) infoNotice.hidden = true;
+
     // Estado del pedido dentro de la hoja
     const options = item.opciones || [];
+    const additionsList = item.disponible
+        ? availableAdditions.filter(a => a && a.disponible)
+        : [];
     let selected = options.length === 1 ? options[0] : null;
+    const selectedAddIds = new Set();
     let qty = 1;
+
+    const getSelectedAdditions = () =>
+        additionsList
+            .filter(a => selectedAddIds.has(String(a.id)))
+            .map(a => ({
+                id: String(a.id),
+                nombre: a.nombre,
+                precio: Number(a.precio) || 0
+            }));
 
     const refresh = () => {
         qtyValue.textContent = String(qty);
         qtyMinus.disabled = qty <= 1;
         qtyPlus.disabled = qty >= MAX_QTY;
+
+        const chosenAdditions = getSelectedAdditions();
+        const additionsSum = chosenAdditions.reduce((sum, a) => sum + a.precio, 0);
+        const unitPrice = (Number(item.precio) || 0) + additionsSum;
 
         if (!item.disponible) {
             addBtn.disabled = true;
@@ -412,12 +485,18 @@ export function openDetailSheet(dialogEl, item, onAdd) {
             addBtn.textContent = 'Elige una opción';
         } else {
             addBtn.disabled = false;
-            addBtn.textContent = `Agregar · ${formatCOP((Number(item.precio) || 0) * qty)}`;
+            addBtn.textContent = `Agregar · ${formatCOP(unitPrice * qty)}`;
         }
 
         optsBox.querySelectorAll('.option-chip').forEach(chip => {
             chip.setAttribute('aria-pressed', String(chip.dataset.option === selected));
         });
+
+        if (addsBox) {
+            addsBox.querySelectorAll('.option-chip').forEach(chip => {
+                chip.setAttribute('aria-pressed', String(selectedAddIds.has(chip.dataset.additionId)));
+            });
+        }
     };
 
     optsBox.replaceChildren();
@@ -441,12 +520,37 @@ export function openDetailSheet(dialogEl, item, onAdd) {
         optsWrap.hidden = true;
     }
 
+    if (addsBox && addsWrap) {
+        addsBox.replaceChildren();
+        if (additionsList.length) {
+            additionsList.forEach(addition => {
+                const addId = String(addition.id);
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'option-chip addition-chip';
+                chip.dataset.additionId = addId;
+                chip.setAttribute('aria-pressed', 'false');
+                const compactPrice = formatCOP(addition.precio).replace(/\s/g, '');
+                chip.textContent = `${addition.nombre} · +${compactPrice}`;
+                chip.addEventListener('click', () => {
+                    if (selectedAddIds.has(addId)) selectedAddIds.delete(addId);
+                    else selectedAddIds.add(addId);
+                    refresh();
+                });
+                addsBox.appendChild(chip);
+            });
+            addsWrap.hidden = false;
+        } else {
+            addsWrap.hidden = true;
+        }
+    }
+
     // onclick (no addEventListener): cada apertura reemplaza el manejador anterior
     qtyMinus.onclick = () => { qty = Math.max(1, qty - 1); refresh(); };
     qtyPlus.onclick = () => { qty = Math.min(MAX_QTY, qty + 1); refresh(); };
     addBtn.onclick = () => {
         if (!item.disponible || (options.length && !selected)) return;
-        onAdd(item, selected, qty);
+        onAdd(item, selected, qty, getSelectedAdditions());
         dialogEl.close();
     };
 

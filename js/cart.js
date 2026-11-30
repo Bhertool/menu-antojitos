@@ -1,18 +1,42 @@
-import { formatCOP } from './ui.js';
+import { formatCOP, isAdditionItem } from './ui.js';
 
 const STORAGE_KEY = 'antojitos_cart_v1';
 export const MAX_QTY = 20;
 
-const keyOf = (id, option) => `${id}::${option || ''}`;
+function normalizeAdditions(additions) {
+    if (!Array.isArray(additions)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const a of additions) {
+        if (!a || a.id == null) continue;
+        const id = String(a.id);
+        if (seen.has(id)) continue;
+        seen.add(id);
+        out.push({
+            id,
+            nombre: typeof a.nombre === 'string' ? a.nombre : '',
+            precio: Number(a.precio) || 0
+        });
+    }
+    return out;
+}
+
+const additionsKey = additions =>
+    normalizeAdditions(additions)
+        .map(a => a.id)
+        .sort()
+        .join(',');
+
+const keyOf = (id, option, additions = []) =>
+    `${id}::${option || ''}::${additionsKey(additions)}`;
 
 function isValidLine(l) {
     return l && typeof l.id === 'string' && Number.isInteger(l.qty) && l.qty > 0;
 }
 
 /**
- * Carrito guardado en localStorage. Solo guarda id + opción + cantidad:
- * nombres y precios se leen del menú vigente, así un cambio de precio en la
- * hoja de cálculo se refleja en el pedido sin que el cliente haga nada.
+ * Carrito guardado en localStorage. Guarda id + opción + adiciones + cantidad;
+ * nombres y precios vigentes se actualizan desde el menú actual al resolver.
  */
 export function createCart() {
     const listeners = new Set();
@@ -20,7 +44,14 @@ export function createCart() {
 
     try {
         const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-        if (Array.isArray(parsed)) lines = parsed.filter(isValidLine);
+        if (Array.isArray(parsed)) {
+            lines = parsed.filter(isValidLine).map(l => ({
+                id: String(l.id),
+                option: l.option || null,
+                additions: normalizeAdditions(l.additions),
+                qty: Math.min(MAX_QTY, l.qty)
+            }));
+        }
     } catch {
         lines = [];
     }
@@ -35,21 +66,30 @@ export function createCart() {
     }
 
     return {
-        lines: () => lines.map(l => ({ ...l, key: keyOf(l.id, l.option) })),
+        lines: () => lines.map(l => {
+            const additions = normalizeAdditions(l.additions);
+            return { ...l, additions, key: keyOf(l.id, l.option, additions) };
+        }),
 
-        add(id, option, qty = 1) {
-            const key = keyOf(id, option);
-            const found = lines.find(l => keyOf(l.id, l.option) === key);
+        add(id, option, qty = 1, additions = []) {
+            const normAdds = normalizeAdditions(additions);
+            const key = keyOf(id, option, normAdds);
+            const found = lines.find(l => keyOf(l.id, l.option, l.additions) === key);
             if (found) {
                 found.qty = Math.min(MAX_QTY, found.qty + qty);
             } else {
-                lines.push({ id: String(id), option: option || null, qty: Math.min(MAX_QTY, qty) });
+                lines.push({
+                    id: String(id),
+                    option: option || null,
+                    additions: normAdds,
+                    qty: Math.min(MAX_QTY, qty)
+                });
             }
             commit();
         },
 
         setQty(key, qty) {
-            const idx = lines.findIndex(l => keyOf(l.id, l.option) === key);
+            const idx = lines.findIndex(l => keyOf(l.id, l.option, l.additions) === key);
             if (idx === -1) return;
             if (qty <= 0) lines.splice(idx, 1);
             else lines[idx].qty = Math.min(MAX_QTY, qty);
@@ -61,18 +101,46 @@ export function createCart() {
             commit();
         },
 
-        /** Quita productos u opciones que ya no existen en la carta. */
+        /** Quita productos, opciones o adiciones que ya no existen en la carta. */
         prune(items) {
             if (!items.length) return;
             const byId = new Map(items.map(i => [String(i.id), i]));
-            const before = lines.length;
-            lines = lines.filter(l => {
+            const before = JSON.stringify(lines);
+            const merged = new Map();
+
+            for (const l of lines) {
                 const item = byId.get(l.id);
-                if (!item) return false;
-                if (l.option && !(item.opciones || []).includes(l.option)) return false;
-                return true;
-            });
-            if (lines.length !== before) commit();
+                if (!item || isAdditionItem(item)) continue;
+                if (l.option && !(item.opciones || []).includes(l.option)) continue;
+
+                const validAdds = normalizeAdditions(l.additions)
+                    .map(a => {
+                        const liveAdd = byId.get(a.id);
+                        if (!liveAdd || !isAdditionItem(liveAdd)) return null;
+                        return {
+                            id: String(liveAdd.id),
+                            nombre: liveAdd.nombre,
+                            precio: Number(liveAdd.precio) || 0
+                        };
+                    })
+                    .filter(Boolean);
+
+                const key = keyOf(l.id, l.option, validAdds);
+                const prev = merged.get(key);
+                if (prev) {
+                    prev.qty = Math.min(MAX_QTY, prev.qty + l.qty);
+                } else {
+                    merged.set(key, {
+                        id: l.id,
+                        option: l.option || null,
+                        additions: validAdds,
+                        qty: Math.min(MAX_QTY, l.qty)
+                    });
+                }
+            }
+
+            lines = [...merged.values()];
+            if (JSON.stringify(lines) !== before) commit();
         },
 
         qtyForItem: id => lines.filter(l => l.id === String(id)).reduce((n, l) => n + l.qty, 0),
@@ -91,15 +159,34 @@ export function resolveLines(lines, items) {
     for (const l of lines) {
         const item = byId.get(l.id);
         if (!item) continue;
-        const price = Number(item.precio) || 0;
+        const basePrice = Number(item.precio) || 0;
+        const additions = normalizeAdditions(l.additions).map(a => {
+            const liveAdd = byId.get(a.id);
+            return liveAdd
+                ? {
+                    id: String(liveAdd.id),
+                    nombre: liveAdd.nombre,
+                    precio: Number(liveAdd.precio) || 0,
+                    available: Boolean(liveAdd.disponible)
+                }
+                : { ...a, available: true };
+        });
+        const additionsSum = additions.reduce((sum, a) => sum + a.precio, 0);
+        const unitPrice = basePrice + additionsSum;
+        const itemAvailable = Boolean(item.disponible);
+        const additionsAvailable = additions.every(a => a.available);
         out.push({
             key: l.key,
             item,
             option: l.option,
+            additions,
             qty: l.qty,
-            price,
-            subtotal: price * l.qty,
-            available: Boolean(item.disponible)
+            basePrice,
+            unitPrice,
+            price: unitPrice,
+            subtotal: unitPrice * l.qty,
+            available: itemAvailable && additionsAvailable,
+            itemAvailable
         });
     }
     return out;
@@ -133,8 +220,13 @@ export function buildOrderMessage({ businessName, lines, total, customer, isOutO
 
     out.push('', '*Productos*');
     for (const l of lines.filter(x => x.available)) {
-        const opt = l.option ? ` (${l.option})` : '';
-        out.push(`• ${l.qty} × ${l.item.nombre}${opt} — ${money(l.subtotal)}`);
+        const parts = [];
+        if (l.option) parts.push(l.option);
+        if (l.additions && l.additions.length) {
+            parts.push(l.additions.map(a => `+ ${a.nombre}`).join(', '));
+        }
+        const detail = parts.length ? ` (${parts.join(', ')})` : '';
+        out.push(`• ${l.qty}× ${l.item.nombre}${detail} — ${money(l.subtotal)}`);
     }
 
     out.push('', `*Total productos: ${money(total)}*`);
