@@ -1,4 +1,5 @@
-import { formatCOP, isAdditionItem } from './ui.js';
+import { CONFIG } from './config.js';
+import { formatCOP, isAdditionCategory, isAdditionItem } from './ui.js';
 
 const STORAGE_KEY = 'antojitos_cart_v1';
 export const MAX_QTY = 20;
@@ -204,10 +205,84 @@ export const SERVICES = {
     domicilio: { label: 'Domicilio', detailLabel: 'Dirección de entrega', detailRequired: true, detailShown: true }
 };
 
+const DRINK_CATEGORY_RE = /bebida|limonada|jugo|caf[eé]|batido|malteada|smoothie|granizado|soda|gaseosa|t[eé]\b|infusi|arom[aá]tica|cerveza|michelada|agua/i;
+
+function parsePackagingFee(value, fallback) {
+    if (value === null || value === undefined || value === '') return fallback;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+export function resolvePackagingRates(remoteConfig = null) {
+    return {
+        alimento: parsePackagingFee(remoteConfig?.empaque_alimento, CONFIG.EMPAQUE_ALIMENTO),
+        bebida: parsePackagingFee(remoteConfig?.empaque_bebida, CONFIG.EMPAQUE_BEBIDA)
+    };
+}
+
+/**
+ * Clasificador de empaque idéntico al backend:
+ * - Adiciones -> $0 ('adicion')
+ * - Bebidas -> empaque_bebida ('bebida')
+ * - Resto (alimentos) -> empaque_alimento ('alimento')
+ */
+export function classifyPackagingCategory(category) {
+    const clean = String(category || '').trim();
+    if (isAdditionCategory(clean)) return 'adicion';
+    if (DRINK_CATEGORY_RE.test(clean)) return 'bebida';
+    return 'alimento';
+}
+
+export function serviceRequiresPackaging(service) {
+    return service === 'llevar' || service === 'domicilio';
+}
+
+export function calculatePackaging(resolved, service, rates = resolvePackagingRates()) {
+    const foodRate = parsePackagingFee(rates?.alimento, CONFIG.EMPAQUE_ALIMENTO);
+    const drinkRate = parsePackagingFee(rates?.bebida, CONFIG.EMPAQUE_BEBIDA);
+
+    if (!serviceRequiresPackaging(service)) {
+        return {
+            applies: false,
+            foodCount: 0,
+            drinkCount: 0,
+            foodRate,
+            drinkRate,
+            total: 0
+        };
+    }
+
+    let foodCount = 0;
+    let drinkCount = 0;
+
+    for (const line of resolved) {
+        if (!line.available) continue;
+        const kind = classifyPackagingCategory(line.item?.categoria);
+        if (kind === 'bebida') drinkCount += line.qty;
+        else if (kind === 'alimento') foodCount += line.qty;
+    }
+
+    return {
+        applies: true,
+        foodCount,
+        drinkCount,
+        foodRate,
+        drinkRate,
+        total: (foodCount * foodRate) + (drinkCount * drinkRate)
+    };
+}
+
+export function formatPackagingDetail({ foodCount = 0, drinkCount = 0 }, separator = ' · ') {
+    const parts = [];
+    if (foodCount > 0) parts.push(`${foodCount} alim.`);
+    if (drinkCount > 0) parts.push(`${drinkCount} beb.`);
+    return parts.join(separator);
+}
+
 const money = value => formatCOP(value).replace(/\s/g, '');
 
 /** Texto del pedido listo para WhatsApp (usa *negrita* de WhatsApp). */
-export function buildOrderMessage({ businessName, lines, total, customer, isOutOfHours = false }) {
+export function buildOrderMessage({ businessName, lines, total, packaging = null, customer, isOutOfHours = false }) {
     const service = SERVICES[customer.service] || SERVICES.aqui;
     const out = [`*Pedido para ${businessName}*`, ''];
 
@@ -229,7 +304,20 @@ export function buildOrderMessage({ businessName, lines, total, customer, isOutO
         out.push(`• ${l.qty}× ${l.item.nombre}${detail} — ${money(l.subtotal)}`);
     }
 
-    out.push('', `*Total productos: ${money(total)}*`);
+    const pack = packaging ?? calculatePackaging(lines, customer.service);
+    if (pack && pack.total > 0) {
+        const packDetail = formatPackagingDetail(pack, ', ');
+        const packLabel = packDetail ? `Empaque (${packDetail})` : 'Empaque';
+        out.push(
+            '',
+            `Subtotal productos: ${money(total)}`,
+            `${packLabel}: ${money(pack.total)}`,
+            `*Total a pagar: ${money(total + pack.total)}*`
+        );
+    } else {
+        out.push('', `*Total productos: ${money(total)}*`);
+    }
+
     if (customer.service === 'domicilio') {
         out.push('_El valor del domicilio se confirma por este chat._');
     }

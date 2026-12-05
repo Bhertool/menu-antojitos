@@ -296,6 +296,7 @@
           <label class="service-option"><input type="radio" name="service" value="llevar"><span>Para llevar</span></label>
           <label class="service-option"><input type="radio" name="service" value="domicilio"><span>Domicilio</span></label>
         </fieldset>
+        <p id="packagingNotice" class="packaging-notice" role="status" hidden></p>
 
         <label class="field">
           <span>Tu nombre</span>
@@ -312,9 +313,19 @@
           <textarea name="notes" rows="2" maxlength="240" placeholder="Sin cebolla, bien tostado…"></textarea>
         </label>
 
-        <div class="order-total">
-          <span>Total productos</span>
-          <strong id="orderTotal">$0</strong>
+        <div id="orderSummary" class="order-summary">
+          <div id="orderSubtotalRow" class="order-summary__row" hidden>
+            <span>Subtotal productos</span>
+            <span id="orderSubtotal" class="order-summary__value">$0</span>
+          </div>
+          <div id="orderPackagingRow" class="order-summary__row order-summary__row--packaging" hidden>
+            <span id="orderPackagingLabel">Empaque</span>
+            <span id="orderPackaging" class="order-summary__value">+$0</span>
+          </div>
+          <div class="order-total">
+            <span id="orderTotalLabel">Total productos</span>
+            <strong id="orderTotal">$0</strong>
+          </div>
         </div>
 
         <button id="sendOrderBtn" class="btn-accent btn-accent--block" type="submit">Enviar pedido por WhatsApp</button>

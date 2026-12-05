@@ -9,7 +9,7 @@ import {
     showToast,
     isAdditionItem
 } from './ui.js';
-import { createCart } from './cart.js';
+import { createCart, resolvePackagingRates } from './cart.js';
 import { initOrder } from './order.js';
 
 const state = {
@@ -419,6 +419,7 @@ order = initOrder({
     cart,
     getItems: () => state.items,
     getSchedule: () => state.schedule,
+    getPackagingRates: () => resolvePackagingRates(state.remoteConfig),
     business: CONFIG.BUSINESS,
     toastEl: els.toast
 });

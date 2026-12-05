@@ -16,5 +16,8 @@ BUSINESS: {
     instagramUrl: 'https://www.instagram.com/antojitoslahabana'
 },
 
+EMPAQUE_ALIMENTO: 1000,
+EMPAQUE_BEBIDA: 500,
+
 CACHE_KEY: 'antojitos_menu_cache_v1'
 };

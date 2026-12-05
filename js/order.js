@@ -1,7 +1,18 @@
 import { formatCOP, getStoreStatus, showToast } from './ui.js';
-import { SERVICES, MAX_QTY, resolveLines, orderTotal, orderCount, buildOrderMessage } from './cart.js';
+import {
+    SERVICES,
+    MAX_QTY,
+    resolveLines,
+    orderTotal,
+    orderCount,
+    resolvePackagingRates,
+    calculatePackaging,
+    formatPackagingDetail,
+    buildOrderMessage
+} from './cart.js';
 
 const CUSTOMER_KEY = 'antojitos_customer_v1';
+const money = value => formatCOP(value).replace(/\s/g, '');
 
 function loadCustomer() {
     try {
@@ -34,8 +45,9 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
  * Conecta carrito + barra flotante + hoja del pedido.
  * getItems(): devuelve el menú vigente (para precios y disponibilidad).
  * getSchedule(): devuelve el horario cargado (o null si no cargó).
+ * getPackagingRates(): devuelve las tarifas vigentes de empaque ({ alimento, bebida }).
  */
-export function initOrder({ cart, getItems, getSchedule, business, toastEl }) {
+export function initOrder({ cart, getItems, getSchedule, getPackagingRates, business, toastEl }) {
     const bar = document.querySelector('#cartBar');
     const barCount = document.querySelector('#cartCount');
     const barTotal = document.querySelector('#cartTotal');
@@ -50,6 +62,14 @@ export function initOrder({ cart, getItems, getSchedule, business, toastEl }) {
     const notesInput = form.elements.notes;
     const detailField = document.querySelector('#detailField');
     const detailLabel = document.querySelector('#detailLabel');
+    const packagingNotice = document.querySelector('#packagingNotice');
+    const orderSummary = document.querySelector('#orderSummary');
+    const orderSubtotalRow = document.querySelector('#orderSubtotalRow');
+    const orderSubtotalEl = document.querySelector('#orderSubtotal');
+    const orderPackagingRow = document.querySelector('#orderPackagingRow');
+    const orderPackagingLabel = document.querySelector('#orderPackagingLabel');
+    const orderPackagingEl = document.querySelector('#orderPackaging');
+    const orderTotalLabel = document.querySelector('#orderTotalLabel');
     const totalEl = document.querySelector('#orderTotal');
     const submitBtn = document.querySelector('#sendOrderBtn');
     const clearBtn = document.querySelector('#clearCartBtn');
@@ -58,6 +78,8 @@ export function initOrder({ cart, getItems, getSchedule, business, toastEl }) {
     let lastCount = 0;
 
     const resolved = () => resolveLines(cart.lines(), getItems());
+    const packagingRates = () =>
+        typeof getPackagingRates === 'function' ? getPackagingRates() : resolvePackagingRates();
 
     function selectedService() {
         return form.elements.service.value || 'aqui';
@@ -175,15 +197,18 @@ export function initOrder({ cart, getItems, getSchedule, business, toastEl }) {
     function render() {
         const lines = resolved();
         const count = orderCount(lines);
-        const total = orderTotal(lines);
+        const productsTotal = orderTotal(lines);
+        const packaging = calculatePackaging(lines, selectedService(), packagingRates());
+        const hasPackaging = packaging.applies && packaging.total > 0;
+        const grandTotal = productsTotal + packaging.total;
         const hasUnavailable = lines.some(l => !l.available);
 
         // Barra flotante
         bar.hidden = lines.length === 0;
         document.body.classList.toggle('has-cart', lines.length > 0);
         barCount.textContent = String(count);
-        barTotal.textContent = formatCOP(total);
-        bar.setAttribute('aria-label', `Ver pedido: ${count} productos, ${formatCOP(total)}`);
+        barTotal.textContent = money(grandTotal);
+        bar.setAttribute('aria-label', `Ver pedido: ${count} productos, ${money(grandTotal)}`);
 
         if (count > lastCount && !bar.hidden && !reducedMotion()) {
             bar.animate(
@@ -201,9 +226,28 @@ export function initOrder({ cart, getItems, getSchedule, business, toastEl }) {
         warning.hidden = !hasUnavailable;
         warning.textContent = 'Algunos productos se agotaron. Quítalos para poder enviar el pedido.';
         renderClosedNotice();
-        totalEl.textContent = formatCOP(total);
+
+        if (packagingNotice) {
+            packagingNotice.hidden = !hasPackaging;
+            if (hasPackaging) {
+                packagingNotice.textContent = `Pedidos para llevar incluyen empaque (${money(packaging.foodRate)} alimentos · ${money(packaging.drinkRate)} bebidas).`;
+            }
+        }
+
+        if (orderSummary) orderSummary.classList.toggle('has-breakdown', hasPackaging);
+        if (orderSubtotalRow) orderSubtotalRow.hidden = !hasPackaging;
+        if (orderSubtotalEl) orderSubtotalEl.textContent = money(productsTotal);
+        if (orderPackagingRow) orderPackagingRow.hidden = !hasPackaging;
+        if (orderPackagingLabel && hasPackaging) {
+            const detail = formatPackagingDetail(packaging, ' · ');
+            orderPackagingLabel.textContent = detail ? `Empaque (${detail})` : 'Empaque';
+        }
+        if (orderPackagingEl) orderPackagingEl.textContent = `+${money(packaging.total)}`;
+        if (orderTotalLabel) orderTotalLabel.textContent = hasPackaging ? 'Total a pagar' : 'Total productos';
+
+        totalEl.textContent = money(grandTotal);
         submitBtn.disabled = !count || hasUnavailable;
-        submitBtn.textContent = count ? `Enviar pedido por WhatsApp · ${formatCOP(total)}` : 'Enviar pedido por WhatsApp';
+        submitBtn.textContent = count ? `Enviar pedido por WhatsApp · ${money(grandTotal)}` : 'Enviar pedido por WhatsApp';
     }
 
     function openCart() {
@@ -222,7 +266,10 @@ export function initOrder({ cart, getItems, getSchedule, business, toastEl }) {
     });
 
     form.addEventListener('change', e => {
-        if (e.target.name === 'service') applyService();
+        if (e.target.name === 'service') {
+            applyService();
+            render();
+        }
     });
 
     clearBtn.addEventListener('click', () => {
@@ -245,11 +292,14 @@ export function initOrder({ cart, getItems, getSchedule, business, toastEl }) {
         };
         saveCustomer(customer);
 
+        const productsTotal = orderTotal(lines);
+        const packaging = calculatePackaging(lines, customer.service, packagingRates());
         const storeStatus = currentStoreStatus();
         const message = buildOrderMessage({
             businessName: business.name,
             lines,
-            total: orderTotal(lines),
+            total: productsTotal,
+            packaging,
             customer,
             isOutOfHours: Boolean(storeStatus && !storeStatus.isOpen)
         });
