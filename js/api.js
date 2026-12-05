@@ -8,7 +8,11 @@ try {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed.items)) return null;
-    return { items: parsed.items, schedule: parsed.schedule || null };
+    return {
+        items: parsed.items,
+        schedule: parsed.schedule || null,
+        config: parsed.config || null
+    };
 } catch {
     return null;
 }
@@ -46,7 +50,8 @@ if (!data.ok || !Array.isArray(data.items)) {
 
 const payload = {
     items: data.items,
-    schedule: data.schedule || null
+    schedule: data.schedule || null,
+    config: data.config || null
 };
 
 try {

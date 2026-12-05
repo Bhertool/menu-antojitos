@@ -139,13 +139,16 @@
   </main>
 
   <footer class="site-footer">
-    <section class="nequi-card" aria-label="Pago por Nequi">
-      <div>
-        <span class="nequi-card__label">Pagos por Nequi</span>
-        <strong class="nequi-card__number" id="nequiNumber">316 494 2475</strong>
-        <span class="nequi-card__holder" id="nequiHolder">Marisel García</span>
+    <section class="nequi-card" aria-label="Pagos por Nequi y Bre-B">
+      <div class="nequi-card__info">
+        <span class="nequi-card__label">Pagos por Nequi · Bre-B</span>
+        <strong class="nequi-card__number" id="nequiNumber">0093960528</strong>
+        <span class="nequi-card__holder" id="nequiHolder">Llave Nequi Negocios · Antojitos Y Algo Más</span>
       </div>
-      <button id="copyNequiBtn" class="btn-accent" type="button">Copiar</button>
+      <div class="nequi-card__actions">
+        <button id="copyNequiBtn" class="btn-accent nequi-card__btn" type="button">Copiar llave</button>
+        <button id="openQrBtn" class="btn-secondary nequi-card__btn" type="button" aria-haspopup="dialog" aria-controls="nequiQrDialog" hidden>Ver QR</button>
+      </div>
     </section>
 
     <div class="social-row">
@@ -226,6 +229,43 @@
         rel="noopener noreferrer"
         hidden
       >Ver portafolio</a>
+    </div>
+  </dialog>
+
+  <!-- Hoja QR Nequi / Bre-B -->
+  <dialog id="nequiQrDialog" class="sheet" aria-labelledby="nequiQrTitle" tabindex="-1">
+    <div class="sheet__handle" aria-hidden="true"></div>
+    <button id="closeNequiQrBtn" class="sheet__close" type="button" aria-label="Cerrar código QR">✕</button>
+
+    <div class="sheet__body qr-sheet">
+      <span id="nequiQrBadge" class="badge-cat">Llave Bre-B / Nequi Negocios</span>
+      <h2 id="nequiQrTitle" class="sheet__title qr-sheet__title">Pago con QR · Bre-B | Nequi</h2>
+
+      <figure id="nequiQrFrame" class="qr-sheet__frame">
+        <img
+          id="nequiQrImg"
+          class="qr-sheet__img"
+          src=""
+          alt="Código QR de pago Bre-B y Nequi Negocios para Antojitos Y Algo Más"
+          loading="lazy"
+          decoding="async"
+        >
+      </figure>
+
+      <p id="nequiQrError" class="qr-sheet__error" role="status" hidden>
+        No pudimos cargar el QR ahora. Puedes copiar la llave para transferir.
+      </p>
+
+      <div class="qr-sheet__details">
+        <p id="nequiQrHolder" class="qr-sheet__holder">Antojitos Y Algo Más · Maricel García</p>
+        <p class="qr-sheet__key">
+          <span>Llave</span>
+          <strong id="nequiQrKey">0093960528</strong>
+        </p>
+      </div>
+
+      <button id="copyNequiModalBtn" class="btn-secondary qr-sheet__cta" type="button">Copiar llave · 0093960528</button>
+      <span id="nequiQrStatus" class="sr-only" role="status" aria-live="polite"></span>
     </div>
   </dialog>
 
