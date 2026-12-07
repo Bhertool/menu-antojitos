@@ -9,10 +9,14 @@
  * Si haces un cambio grande de código (varios archivos a la vez), sube VERSION
  * para que todos los visitantes reciban el conjunto completo y consistente.
  */
-const VERSION = 'v6';
+const VERSION = 'v7';
 const SHELL_CACHE = `antojitos-shell-${VERSION}`;
 const IMAGE_CACHE = 'antojitos-images-v2';
 const IMAGE_LIMIT = 60; // las respuestas de otros dominios ocupan cuota de sobra: se limita
+const ANALYTICS_HOST_SUFFIXES = [
+    'googletagmanager.com',
+    'google-analytics.com'
+];
 
 const SHELL = [
     './',
@@ -21,6 +25,7 @@ const SHELL = [
     'css/tokens.css',
     'css/styles.css',
     'css/components.css',
+    'js/analytics.js',
     'js/app.js',
     'js/api.js',
     'js/cart.js',
@@ -60,11 +65,22 @@ self.addEventListener('activate', event => {
     );
 });
 
+function isAnalyticsOrTrackingRequest(url) {
+    const host = url.hostname.toLowerCase();
+    if (ANALYTICS_HOST_SUFFIXES.some(domain => host === domain || host.endsWith(`.${domain}`))) {
+        return true;
+    }
+    return url.searchParams.get('action') === 'menu.track';
+}
+
 self.addEventListener('fetch', event => {
     const { request } = event;
     if (request.method !== 'GET') return;
 
     const url = new URL(request.url);
+
+    // Nunca interceptar ni cachear analítica (GA4) ni telemetría a Sheets
+    if (isAnalyticsOrTrackingRequest(url)) return;
 
     if (url.origin === self.location.origin) {
         event.respondWith(staleWhileRevalidate(event));

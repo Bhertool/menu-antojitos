@@ -256,6 +256,14 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
         dialog.scrollTop = 0;
         dialog.showModal();
         dialog.focus({ preventScroll: true });
+
+        const lines = resolved();
+        const count = orderCount(lines);
+        if (count > 0) {
+            const productsTotal = orderTotal(lines);
+            const packaging = calculatePackaging(lines, selectedService(), packagingRates());
+            window.MenuAnalytics?.trackCartOpen(count, productsTotal + packaging.total);
+        }
     }
 
     // ── Eventos ──
@@ -282,7 +290,8 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
         if (!form.reportValidity()) return;
 
         const lines = resolved();
-        if (!orderCount(lines) || lines.some(l => !l.available)) return;
+        const itemsCount = orderCount(lines);
+        if (!itemsCount || lines.some(l => !l.available)) return;
 
         const customer = {
             name: nameInput.value.trim(),
@@ -294,6 +303,7 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
 
         const productsTotal = orderTotal(lines);
         const packaging = calculatePackaging(lines, customer.service, packagingRates());
+        const grandTotal = productsTotal + packaging.total;
         const storeStatus = currentStoreStatus();
         const message = buildOrderMessage({
             businessName: business.name,
@@ -302,6 +312,12 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
             packaging,
             customer,
             isOutOfHours: Boolean(storeStatus && !storeStatus.isOpen)
+        });
+
+        window.MenuAnalytics?.trackWhatsAppOrder({
+            modalidad: customer.service,
+            itemsCount,
+            totalCop: grandTotal
         });
 
         const url = `${business.whatsappUrl}?text=${encodeURIComponent(message)}`;

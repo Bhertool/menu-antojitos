@@ -285,6 +285,7 @@ function flashCopiedButton(btn, originalLabel) {
 }
 
 async function copyNequiKey(triggerBtn, originalLabel, { insideModal = false } = {}) {
+    window.MenuAnalytics?.trackNequiCopy();
     try {
         await copyText(CONFIG.BUSINESS.nequiRaw);
         flashCopiedButton(triggerBtn, originalLabel);
@@ -326,6 +327,7 @@ function initNequiQr() {
         els.nequiQrDialog.scrollTop = 0;
         els.nequiQrDialog.showModal();
         els.nequiQrDialog.focus({ preventScroll: true });
+        window.MenuAnalytics?.trackNequiQr();
     });
 
     if (els.closeNequiQrBtn) {
@@ -427,6 +429,7 @@ initInteractions();
 initNequiQr();
 initAbout();
 registerServiceWorker();
+window.MenuAnalytics?.trackMenuOpen();
 loadData();
 setInterval(() => {
     if (state.schedule) {
