@@ -86,7 +86,17 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
  * getSchedule(): devuelve el horario cargado (o null si no cargó).
  * getPackagingRates(): devuelve las tarifas vigentes de empaque ({ alimento, bebida }).
  */
-export function initOrder({ cart, getItems, getSchedule, getPackagingRates, business, toastEl, onCustomerChange }) {
+export function initOrder({
+    cart,
+    getItems,
+    getSchedule,
+    getPackagingRates,
+    business,
+    toastEl,
+    onCustomerChange,
+    onOpenCart,
+    onOrderSubmitted
+}) {
     const bar = document.querySelector('#cartBar');
     const barCount = document.querySelector('#cartCount');
     const barTotal = document.querySelector('#cartTotal');
@@ -292,6 +302,7 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
     }
 
     function openCart() {
+        if (typeof onOpenCart === 'function') onOpenCart();
         sentNote.hidden = true;
         render();
         dialog.scrollTop = 0;
@@ -384,6 +395,7 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
 
         const url = `${business.whatsappUrl}?text=${encodeURIComponent(message)}`;
         openExternalUrl(url);
+        if (typeof onOrderSubmitted === 'function') onOrderSubmitted();
 
         sentNote.hidden = false;
     });

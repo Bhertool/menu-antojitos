@@ -29,6 +29,94 @@ function getSafeImageUrl(url) {
     return new URL(url.trim()).href;
 }
 
+export function normalizeSearchText(value) {
+    return String(value ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+}
+
+export function filterMenuItems(items, { activeCategory = 'Todos', query = '' } = {}) {
+    const list = Array.isArray(items) ? items : [];
+    const q = normalizeSearchText(query);
+    if (q) {
+        return list.filter(item => {
+            const haystack = normalizeSearchText(
+                `${item?.nombre || ''} ${item?.descripcion || ''} ${item?.categoria || ''} ${(item?.opciones || []).join(' ')}`
+            );
+            return haystack.includes(q);
+        });
+    }
+    if (!activeCategory || activeCategory === 'Todos') return list;
+    return list.filter(item => item?.categoria === activeCategory);
+}
+
+export function createSearchController({ inputEl, clearBtnEl, onQueryChange } = {}) {
+    let currentQuery = '';
+
+    const syncClearButton = () => {
+        if (!clearBtnEl) return;
+        const hasText = Boolean(inputEl ? inputEl.value.length : currentQuery.length);
+        clearBtnEl.hidden = !hasText;
+    };
+
+    const setQuery = (rawValue, { notify = true } = {}) => {
+        const next = String(rawValue ?? '');
+        const changed = next !== currentQuery;
+        currentQuery = next;
+        if (inputEl && inputEl.value !== next) {
+            inputEl.value = next;
+        }
+        syncClearButton();
+        if (notify && changed && typeof onQueryChange === 'function') {
+            onQueryChange(currentQuery);
+        }
+    };
+
+    const clear = ({ restoreFocus = false, notify = true } = {}) => {
+        const hadValue = Boolean(currentQuery || inputEl?.value);
+        currentQuery = '';
+        if (inputEl) inputEl.value = '';
+        syncClearButton();
+        if (restoreFocus && inputEl && typeof inputEl.focus === 'function') {
+            inputEl.focus();
+        }
+        if (notify && hadValue && typeof onQueryChange === 'function') {
+            onQueryChange('');
+        }
+    };
+
+    if (inputEl) {
+        inputEl.value = '';
+        inputEl.addEventListener('input', e => {
+            setQuery(e.target.value, { notify: true });
+        });
+        inputEl.addEventListener('keydown', e => {
+            if (e.key === 'Escape' && (currentQuery || inputEl.value)) {
+                e.preventDefault();
+                clear({ restoreFocus: false, notify: true });
+                if (typeof inputEl.blur === 'function') inputEl.blur();
+            }
+        });
+    }
+
+    if (clearBtnEl) {
+        clearBtnEl.addEventListener('click', () => {
+            clear({ restoreFocus: true, notify: true });
+        });
+    }
+
+    syncClearButton();
+
+    return {
+        getQuery: () => currentQuery,
+        hasQuery: () => Boolean(normalizeSearchText(currentQuery)),
+        setQuery,
+        clear
+    };
+}
+
 export function formatCOP(value) {
     return copFormatter.format(Number(value) || 0);
 }

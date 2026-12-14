@@ -37,6 +37,7 @@
   <link rel="preload" href="assets/fonts/fraunces-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/plus-jakarta-sans-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/plus-jakarta-sans-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preconnect" href="https://cache-lab.bhretool.com" crossorigin>
   <link rel="preconnect" href="https://script.google.com" crossorigin>
   <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
   <link rel="modulepreload" href="js/config.js">
@@ -117,6 +118,13 @@
         autocomplete="off"
         aria-label="Buscar en la carta"
       >
+      <button
+        id="clearSearchBtn"
+        class="search-clear"
+        type="button"
+        aria-label="Limpiar búsqueda"
+        hidden
+      >✕</button>
     </div>
 
     <div id="menuHint" class="menu-hint" hidden>

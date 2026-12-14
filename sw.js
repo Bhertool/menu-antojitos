@@ -9,14 +9,15 @@
  * Si haces un cambio grande de código (varios archivos a la vez), sube VERSION
  * para que todos los visitantes reciban el conjunto completo y consistente.
  */
-const VERSION = 'v8';
+const VERSION = 'v9';
 const SHELL_CACHE = `antojitos-shell-${VERSION}`;
 const IMAGE_CACHE = 'antojitos-images-v2';
 const IMAGE_LIMIT = 60; // las respuestas de otros dominios ocupan cuota de sobra: se limita
-const ANALYTICS_HOST_SUFFIXES = [
+const BYPASS_HOST_SUFFIXES = [
     'googletagmanager.com',
     'google-analytics.com',
-    'analytics.google.com'
+    'analytics.google.com',
+    'cache-lab.bhretool.com'
 ];
 
 const SHELL = [
@@ -66,9 +67,9 @@ self.addEventListener('activate', event => {
     );
 });
 
-function isAnalyticsOrTrackingRequest(url) {
+function isBypassedRequest(url) {
     const host = url.hostname.toLowerCase();
-    if (ANALYTICS_HOST_SUFFIXES.some(domain => host === domain || host.endsWith(`.${domain}`))) {
+    if (BYPASS_HOST_SUFFIXES.some(domain => host === domain || host.endsWith(`.${domain}`))) {
         return true;
     }
     return url.searchParams.get('action') === 'menu.track';
@@ -80,8 +81,8 @@ self.addEventListener('fetch', event => {
 
     const url = new URL(request.url);
 
-    // Nunca interceptar ni cachear analítica (GA4) ni telemetría a Sheets
-    if (isAnalyticsOrTrackingRequest(url)) return;
+    // Nunca interceptar ni cachear analítica (GA4), telemetría a Sheets ni el Edge Cache del menú
+    if (isBypassedRequest(url)) return;
 
     if (url.origin === self.location.origin) {
         event.respondWith(staleWhileRevalidate(event));

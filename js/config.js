@@ -1,5 +1,6 @@
 export const CONFIG = {
 API_URL: 'https://script.google.com/macros/s/AKfycbyT-nBzsirQ6_Y1TF-aiAtFR3ATyzmuslHRoFoWd9mDZiqgfIk9T_oKEmpBgVb_vPq4/exec',
+MENU_CACHE_URL: 'https://cache-lab.bhretool.com/',
 GA4_MEASUREMENT_ID: 'G-KDD6C9188T',
 TRACKING_ENABLED: true,
 PORTFOLIO_URL: 'https://portfolio-bhertool.pages.dev/',

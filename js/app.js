@@ -8,7 +8,9 @@ import {
     openDetailSheet,
     showToast,
     isAdditionItem,
-    isTrustedImageUrl
+    isTrustedImageUrl,
+    filterMenuItems,
+    createSearchController
 } from './ui.js';
 import { createCart, resolvePackagingRates } from './cart.js';
 import { initOrder } from './order.js';
@@ -45,6 +47,7 @@ const els = {
     themeToggle: document.querySelector('#themeToggle'),
     themeIcon: document.querySelector('#themeIcon'),
     searchInput: document.querySelector('#searchInput'),
+    clearSearchBtn: document.querySelector('#clearSearchBtn'),
     menuHint: document.querySelector('#menuHint'),
     closeHintBtn: document.querySelector('#closeHintBtn'),
     categoryStrip: document.querySelector('#categoryStrip'),
@@ -71,6 +74,7 @@ const els = {
 
 const cart = createCart();
 let order = null;
+let search = null;
 
 const THEME_COLORS = { dark: '#1a0f09', light: '#fdf6ea' };
 const HINT_KEY = 'antojitos_hint_v1';
@@ -149,13 +153,9 @@ function applyTheme(mode, persist) {
 }
 
 function getFilteredItems() {
-    const q = state.query.trim().toLowerCase();
-    return state.items.filter(item => {
-        const matchCat = state.activeCategory === 'Todos' || item.categoria === state.activeCategory;
-        if (!matchCat) return false;
-        if (!q) return true;
-        const haystack = `${item.nombre} ${item.descripcion} ${item.categoria} ${(item.opciones || []).join(' ')}`.toLowerCase();
-        return haystack.includes(q);
+    return filterMenuItems(state.items, {
+        activeCategory: state.activeCategory,
+        query: state.query
     });
 }
 
@@ -186,8 +186,11 @@ const menuHandlers = {
 
 function updateView(useTransition = false) {
     const categories = [...new Set(state.items.map(i => i.categoria))];
+    const effectiveCategory = search?.hasQuery() ? 'Todos' : state.activeCategory;
     const paint = () => {
-        renderCategories(els.categoryStrip, categories, state.activeCategory, cat => {
+        renderCategories(els.categoryStrip, categories, effectiveCategory, cat => {
+            search?.clear({ restoreFocus: false, notify: false });
+            state.query = '';
             state.activeCategory = cat;
             updateView(true);
         });
@@ -373,9 +376,17 @@ function initNequiQr() {
 }
 
 function initInteractions() {
-    els.searchInput.addEventListener('input', e => {
-        state.query = e.target.value;
-        updateView(false);
+    search = createSearchController({
+        inputEl: els.searchInput,
+        clearBtnEl: els.clearSearchBtn,
+        onQueryChange: q => {
+            state.query = q;
+            updateView(false);
+        }
+    });
+
+    window.addEventListener('pageshow', () => {
+        search?.clear({ restoreFocus: false, notify: true });
     });
 
     els.closeSheetBtn.addEventListener('click', () => els.detailDialog.close());
@@ -548,7 +559,9 @@ order = initOrder({
     getPackagingRates: () => resolvePackagingRates(state.remoteConfig),
     business: CONFIG.BUSINESS,
     toastEl: els.toast,
-    onCustomerChange: () => syncPrivacyState()
+    onCustomerChange: () => syncPrivacyState(),
+    onOpenCart: () => search?.clear({ restoreFocus: false, notify: true }),
+    onOrderSubmitted: () => search?.clear({ restoreFocus: false, notify: true })
 });
 initInteractions();
 initNequiQr();
