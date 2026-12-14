@@ -11,15 +11,31 @@ import {
     buildOrderMessage
 } from './cart.js';
 
-const CUSTOMER_KEY = 'antojitos_customer_v1';
+export const CUSTOMER_KEY = 'antojitos_customer_v1';
+export const CUSTOMER_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 días
 const money = value => formatCOP(value).replace(/\s/g, '');
 
-function loadCustomer() {
+export function clearCustomerStorage() {
     try {
-        const saved = JSON.parse(localStorage.getItem(CUSTOMER_KEY) || '{}');
+        localStorage.removeItem(CUSTOMER_KEY);
+    } catch {
+        // Ignorar si el almacenamiento está restringido
+    }
+}
+
+export function loadCustomer(now = Date.now()) {
+    try {
+        const raw = localStorage.getItem(CUSTOMER_KEY);
+        if (!raw) return { name: '', service: 'aqui', detail: '' };
+        const saved = JSON.parse(raw);
+        const savedAt = Number(saved?.savedAt);
+        if (!Number.isFinite(savedAt) || savedAt <= 0 || (now - savedAt) > CUSTOMER_TTL_MS) {
+            clearCustomerStorage();
+            return { name: '', service: 'aqui', detail: '' };
+        }
         return {
             name: typeof saved.name === 'string' ? saved.name : '',
-            service: SERVICES[saved.service] ? saved.service : 'aqui',
+            service: Object.hasOwn(SERVICES, saved.service) ? saved.service : 'aqui',
             detail: typeof saved.detail === 'string' ? saved.detail : ''
         };
     } catch {
@@ -27,15 +43,38 @@ function loadCustomer() {
     }
 }
 
-function saveCustomer(customer) {
+export function saveCustomer(customer, now = Date.now()) {
     try {
         localStorage.setItem(CUSTOMER_KEY, JSON.stringify({
             name: customer.name,
             service: customer.service,
-            detail: customer.detail
+            detail: customer.detail,
+            savedAt: now
         }));
     } catch {
         // Ignorar si el almacenamiento está restringido
+    }
+}
+
+export function hasSavedCustomer(now = Date.now()) {
+    const saved = loadCustomer(now);
+    return Boolean(saved.name || saved.detail);
+}
+
+export function openExternalUrl(url) {
+    try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        return true;
+    } catch {
+        window.location.href = url;
+        return false;
     }
 }
 
@@ -47,7 +86,7 @@ const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)'
  * getSchedule(): devuelve el horario cargado (o null si no cargó).
  * getPackagingRates(): devuelve las tarifas vigentes de empaque ({ alimento, bebida }).
  */
-export function initOrder({ cart, getItems, getSchedule, getPackagingRates, business, toastEl }) {
+export function initOrder({ cart, getItems, getSchedule, getPackagingRates, business, toastEl, onCustomerChange }) {
     const bar = document.querySelector('#cartBar');
     const barCount = document.querySelector('#cartCount');
     const barTotal = document.querySelector('#cartTotal');
@@ -62,6 +101,8 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
     const notesInput = form.elements.notes;
     const detailField = document.querySelector('#detailField');
     const detailLabel = document.querySelector('#detailLabel');
+    const savedDataRow = document.querySelector('#savedDataRow');
+    const clearCustomerBtn = document.querySelector('#clearCustomerBtn');
     const packagingNotice = document.querySelector('#packagingNotice');
     const orderSummary = document.querySelector('#orderSummary');
     const orderSubtotalRow = document.querySelector('#orderSubtotalRow');
@@ -280,10 +321,29 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
         }
     });
 
+    function syncSavedDataRow() {
+        if (!savedDataRow) return;
+        savedDataRow.hidden = !hasSavedCustomer();
+    }
+
+    function clearCustomerData({ silent = false } = {}) {
+        clearCustomerStorage();
+        nameInput.value = '';
+        detailInput.value = '';
+        notesInput.value = '';
+        syncSavedDataRow();
+        if (typeof onCustomerChange === 'function') onCustomerChange();
+        if (!silent && toastEl) showToast(toastEl, 'Datos borrados de este dispositivo');
+    }
+
     clearBtn.addEventListener('click', () => {
         cart.clear();
         showToast(toastEl, 'Pedido vaciado');
     });
+
+    if (clearCustomerBtn) {
+        clearCustomerBtn.addEventListener('click', () => clearCustomerData());
+    }
 
     form.addEventListener('submit', e => {
         e.preventDefault();
@@ -300,6 +360,8 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
             notes: notesInput.value.trim()
         };
         saveCustomer(customer);
+        syncSavedDataRow();
+        if (typeof onCustomerChange === 'function') onCustomerChange();
 
         const productsTotal = orderTotal(lines);
         const packaging = calculatePackaging(lines, customer.service, packagingRates());
@@ -321,20 +383,20 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
         });
 
         const url = `${business.whatsappUrl}?text=${encodeURIComponent(message)}`;
-        const opened = window.open(url, '_blank', 'noopener');
-        if (!opened) window.location.href = url;
+        openExternalUrl(url);
 
         sentNote.hidden = false;
     });
 
     cart.subscribe(render);
 
-    // Datos recordados del último pedido
+    // Datos recordados del último pedido (vencen automáticamente a los 30 días)
     const saved = loadCustomer();
     nameInput.value = saved.name;
     detailInput.value = saved.detail;
     form.elements.service.value = saved.service;
     applyService();
+    syncSavedDataRow();
     render();
 
     return {
@@ -344,6 +406,8 @@ export function initOrder({ cart, getItems, getSchedule, getPackagingRates, busi
             render();
         },
         refreshStatus: renderClosedNotice,
-        syncBadges
+        syncBadges,
+        clearCustomerData,
+        hasSavedCustomer
     };
 }

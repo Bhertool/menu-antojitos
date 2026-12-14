@@ -6,6 +6,28 @@ const copFormatter = new Intl.NumberFormat('es-CO', {
 
 const MAX_QTY = 20;
 const ADDITIONS_RE = /^adiciones$/i;
+const TRUSTED_IMAGE_HOST = 'res.cloudinary.com';
+
+export function isTrustedImageUrl(url) {
+    if (typeof url !== 'string') return false;
+    const raw = url.trim();
+    if (!raw || /[\u0000-\u001F\u007F]/.test(raw)) return false;
+    try {
+        const parsed = new URL(raw);
+        if (parsed.protocol !== 'https:') return false;
+        if (parsed.hostname.toLowerCase() !== TRUSTED_IMAGE_HOST) return false;
+        if (parsed.username || parsed.password || parsed.port) return false;
+        if (!parsed.pathname || parsed.pathname === '/') return false;
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function getSafeImageUrl(url) {
+    if (!isTrustedImageUrl(url)) return '';
+    return new URL(url.trim()).href;
+}
 
 export function formatCOP(value) {
     return copFormatter.format(Number(value) || 0);
@@ -206,11 +228,12 @@ function placeholderThumb() {
 }
 
 function createThumb(item) {
-    if (!item.foto_url) return placeholderThumb();
+    const safeUrl = getSafeImageUrl(item?.foto_url);
+    if (!safeUrl) return placeholderThumb();
 
     const img = document.createElement('img');
     img.className = 'menu-item__thumb';
-    img.src = item.foto_url;
+    img.src = safeUrl;
     img.alt = item.nombre;
     img.loading = 'lazy';
     img.decoding = 'async';
@@ -391,12 +414,14 @@ export function openDetailSheet(dialogEl, item, onAdd, availableAdditions = []) 
     status.hidden = item.disponible;
 
     // Foto completa; en adiciones sin foto se oculta el bloque para mantener la hoja limpia
-    if (item.foto_url) {
+    const safePhotoUrl = getSafeImageUrl(item?.foto_url);
+    if (safePhotoUrl) {
+        const cssPhotoUrl = safePhotoUrl.replace(/["'()\\]/g, ch => encodeURIComponent(ch));
         media.hidden = false;
         media.classList.remove('is-placeholder');
-        img.src = item.foto_url;
+        img.src = safePhotoUrl;
         img.alt = item.nombre;
-        media.style.setProperty('--photo-bg', `url("${item.foto_url}")`);
+        media.style.setProperty('--photo-bg', `url("${cssPhotoUrl}")`);
         img.onerror = () => {
             if (isAddition) {
                 media.hidden = true;

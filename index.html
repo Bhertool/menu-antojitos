@@ -162,6 +162,10 @@
       <button id="aboutTriggerBtn" class="dev-credit__btn" type="button" aria-haspopup="dialog" aria-controls="aboutDialog">
         <span class="dev-credit__text">Desarrollado por <strong class="dev-credit__brand">Bhertool · Jhon Eyder Gil</strong></span>
       </button>
+      <span class="dev-credit__sep" aria-hidden="true">·</span>
+      <button id="privacyTriggerBtn" class="dev-credit__btn dev-credit__btn--legal" type="button" aria-haspopup="dialog" aria-controls="privacyDialog">
+        Privacidad y Cookies
+      </button>
     </div>
   </footer>
 
@@ -230,6 +234,45 @@
         rel="noopener noreferrer"
         hidden
       >Ver portafolio</a>
+    </div>
+  </dialog>
+
+  <!-- Hoja "Privacidad y Cookies" -->
+  <dialog id="privacyDialog" class="sheet" aria-labelledby="privacyTitle" tabindex="-1">
+    <div class="sheet__handle" aria-hidden="true"></div>
+    <button id="closePrivacyBtn" class="sheet__close" type="button" aria-label="Cerrar privacidad y cookies">✕</button>
+
+    <div class="sheet__body privacy-sheet">
+      <span class="badge-cat">Privacidad y Cookies</span>
+      <h2 id="privacyTitle" class="sheet__title privacy-sheet__title">Tu privacidad en esta carta</h2>
+
+      <section class="privacy-sheet__section">
+        <h3 class="privacy-sheet__heading">Responsable y contacto</h3>
+        <p class="privacy-sheet__text">
+          <strong>Antojitos y Algo Más</strong> (La Habana, Guadalajara de Buga). Para consultas o supresión de datos escribe a
+          <a class="privacy-sheet__mail" href="mailto:antojitoslahabana@gmail.com">antojitoslahabana@gmail.com</a>.
+          Atención conforme a la Ley 1581 de 2012 (10 días hábiles para consultas y 15 días hábiles para reclamos).
+        </p>
+      </section>
+
+      <section class="privacy-sheet__section">
+        <h3 class="privacy-sheet__heading">Qué se usa</h3>
+        <ul class="privacy-sheet__list">
+          <li><strong>Conteo anónimo agregado:</strong> medimos visitas y pedidos en <code>Metricas_Menu</code> sin cookies ni datos personales.</li>
+          <li><strong>Cookies opcionales de Google Analytics 4 (<code>_ga</code>):</strong> solo se instalan si das tu permiso.</li>
+          <li><strong>Datos de entrega en tu celular:</strong> tu nombre y dirección o mesa se guardan solo en este dispositivo por 30 días para facilitar futuros pedidos y se envían únicamente cuando decides abrir WhatsApp.</li>
+        </ul>
+      </section>
+
+      <section class="privacy-sheet__section">
+        <h3 class="privacy-sheet__heading">Tus controles</h3>
+        <p id="privacyAnalyticsStatus" class="privacy-sheet__status">Analítica opcional (GA4): Desactivada (solo esenciales)</p>
+        <div class="privacy-sheet__actions">
+          <button id="privacyToggleAnalyticsBtn" class="btn-accent privacy-sheet__btn" type="button">Activar analítica</button>
+          <button id="privacyClearDataBtn" class="btn-secondary privacy-sheet__btn" type="button">Borrar mis datos guardados</button>
+        </div>
+        <p id="privacyActionStatus" class="privacy-sheet__feedback" role="status" aria-live="polite" hidden></p>
+      </section>
     </div>
   </dialog>
 
@@ -309,6 +352,11 @@
           <input name="detail" type="text" maxlength="120">
         </label>
 
+        <div id="savedDataRow" class="saved-data-row" hidden>
+          <span class="saved-data-row__hint">Guardados solo en este dispositivo (30 días).</span>
+          <button id="clearCustomerBtn" class="link-btn saved-data-row__btn" type="button">Borrar mis datos</button>
+        </div>
+
         <label class="field">
           <span>Notas (opcional)</span>
           <textarea name="notes" rows="2" maxlength="240" placeholder="Sin cebolla, bien tostado…"></textarea>
@@ -336,6 +384,16 @@
       </form>
     </div>
   </dialog>
+
+  <!-- Aviso discreto de cookies analíticas opcionales -->
+  <aside id="cookieBanner" class="cookie-banner" aria-label="Preferencias de cookies" hidden>
+    <p class="cookie-banner__text">Usamos cookies analíticas opcionales para mejorar el menú. No recolectamos datos personales aquí.</p>
+    <div class="cookie-banner__actions">
+      <button id="cookieAcceptBtn" class="btn-accent cookie-banner__btn" type="button">Aceptar</button>
+      <button id="cookieEssentialBtn" class="btn-secondary cookie-banner__btn" type="button">Solo esenciales</button>
+      <button id="cookiePrivacyBtn" class="cookie-banner__link" type="button" aria-haspopup="dialog" aria-controls="privacyDialog">Privacidad</button>
+    </div>
+  </aside>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

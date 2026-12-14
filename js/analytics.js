@@ -1,5 +1,9 @@
 import { CONFIG } from './config.js';
 
+export const CONSENT_KEY = 'antojitos_cookie_consent_v1';
+
+const CONSENT_VALUES = new Set(['accepted', 'essential']);
+
 const STORAGE_KEYS = {
     source: 'antojitos_analytics_src_v1',
     menuOpen: 'antojitos_analytics_menu_open_v1',
@@ -48,12 +52,87 @@ function buildTrackingGetUrl(apiUrl, payload) {
     return url.toString();
 }
 
+function expireGaCookies(measurementId) {
+    try {
+        if (typeof document === 'undefined' || !document) return;
+        const names = new Set(['_ga']);
+        const suffix = String(measurementId || '').replace(/^G-/i, '').trim();
+        if (suffix) names.add(`_ga_${suffix}`);
+
+        const existing = typeof document.cookie === 'string' ? document.cookie : '';
+        for (const part of existing.split(';')) {
+            const name = part.split('=')[0].trim();
+            if (name === '_ga' || name.startsWith('_ga_')) {
+                names.add(name);
+            }
+        }
+
+        const host = typeof window !== 'undefined' && window?.location?.hostname
+            ? window.location.hostname
+            : '';
+        const domains = [''];
+        if (host && host !== 'localhost' && !/^\d+(\.\d+)+$/.test(host)) {
+            domains.push(host, `.${host}`);
+            const parts = host.split('.');
+            if (parts.length > 2) {
+                domains.push(`.${parts.slice(-2).join('.')}`);
+            }
+        }
+
+        const expired = 'Thu, 01 Jan 1970 00:00:00 GMT';
+        for (const name of names) {
+            for (const domain of domains) {
+                const domainAttr = domain ? `; domain=${domain}` : '';
+                document.cookie = `${name}=; expires=${expired}; max-age=0; path=/${domainAttr}; SameSite=Lax`;
+            }
+        }
+    } catch {
+        // Silencioso si el navegador restringe document.cookie
+    }
+}
+
 export function createAnalytics(config = CONFIG) {
     const memorySession = new Map();
+    let memoryConsent = null;
     let gaInitialized = false;
     let resolvedSource = null;
 
     const isEnabled = () => Boolean(config?.TRACKING_ENABLED);
+    const getMeasurementId = () => String(config?.GA4_MEASUREMENT_ID || '').trim();
+
+    function getLocalStorage() {
+        try {
+            if (typeof window !== 'undefined' && window && 'localStorage' in window) {
+                return window.localStorage;
+            }
+            if (typeof localStorage !== 'undefined' && localStorage) {
+                return localStorage;
+            }
+        } catch {
+            // Acceso restringido
+        }
+        return null;
+    }
+
+    function getConsent() {
+        try {
+            const storage = getLocalStorage();
+            if (storage && typeof storage.getItem === 'function') {
+                const saved = storage.getItem(CONSENT_KEY);
+                if (CONSENT_VALUES.has(saved)) {
+                    memoryConsent = saved;
+                    return saved;
+                }
+            }
+        } catch {
+            // localStorage restringido: usar respaldo en memoria
+        }
+        return CONSENT_VALUES.has(memoryConsent) ? memoryConsent : null;
+    }
+
+    function hasGaConsent() {
+        return getConsent() === 'accepted';
+    }
 
     function getSessionStorage() {
         try {
@@ -131,6 +210,11 @@ export function createAnalytics(config = CONFIG) {
 
     function callGtag(...args) {
         try {
+            if (!isEnabled() || !hasGaConsent()) return;
+            const measurementId = getMeasurementId();
+            if (measurementId && typeof window !== 'undefined' && window && window[`ga-disable-${measurementId}`] === true) {
+                return;
+            }
             if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
                 window.gtag(...args);
             }
@@ -139,16 +223,26 @@ export function createAnalytics(config = CONFIG) {
         }
     }
 
-    function initGa4() {
-        if (gaInitialized || !isEnabled()) return;
-        const measurementId = String(config?.GA4_MEASUREMENT_ID || '').trim();
-        if (!measurementId) return;
+    function disableGa4() {
+        try {
+            const measurementId = getMeasurementId();
+            if (measurementId && typeof window !== 'undefined' && window) {
+                window[`ga-disable-${measurementId}`] = true;
+            }
+            expireGaCookies(measurementId);
+        } catch {
+            // Silencioso
+        }
+    }
 
-        gaInitialized = true;
-        const src = getSource();
+    function initGa4() {
+        if (!isEnabled() || !hasGaConsent()) return;
+        const measurementId = getMeasurementId();
+        if (!measurementId) return;
 
         try {
             if (typeof window !== 'undefined' && window) {
+                window[`ga-disable-${measurementId}`] = false;
                 if (!Array.isArray(window.dataLayer)) {
                     window.dataLayer = [];
                 }
@@ -159,11 +253,17 @@ export function createAnalytics(config = CONFIG) {
                 }
             }
 
-            callGtag('js', new Date());
-            callGtag('config', measurementId, {
-                send_page_view: true,
-                traffic_source_tag: src
-            });
+            if (!gaInitialized) {
+                gaInitialized = true;
+                const src = getSource();
+                callGtag('js', new Date());
+                callGtag('config', measurementId, {
+                    send_page_view: true,
+                    traffic_source_tag: src,
+                    allow_google_signals: false,
+                    allow_ad_personalization_signals: false
+                });
+            }
 
             if (typeof document !== 'undefined' && document && typeof document.createElement === 'function') {
                 const scriptUrl = `${GTAG_BASE_URL}?id=${encodeURIComponent(measurementId)}`;
@@ -184,6 +284,26 @@ export function createAnalytics(config = CONFIG) {
         } catch {
             // Silencioso: el menú debe operar 100% normal sin GA4
         }
+    }
+
+    function setConsent(preference) {
+        if (!CONSENT_VALUES.has(preference)) return null;
+        memoryConsent = preference;
+        try {
+            const storage = getLocalStorage();
+            if (storage && typeof storage.setItem === 'function') {
+                storage.setItem(CONSENT_KEY, preference);
+            }
+        } catch {
+            // Ignorar si localStorage no está disponible
+        }
+
+        if (preference === 'accepted') {
+            initGa4();
+        } else {
+            disableGa4();
+        }
+        return preference;
     }
 
     function sendToSheets(eventName, { modalidad = '', monto = 0 } = {}) {
@@ -337,7 +457,12 @@ export function createAnalytics(config = CONFIG) {
     function init() {
         try {
             detectSource();
-            initGa4();
+            const consent = getConsent();
+            if (consent === 'accepted') {
+                initGa4();
+            } else if (consent === 'essential') {
+                disableGa4();
+            }
         } catch {
             // Silencioso
         }
@@ -347,6 +472,9 @@ export function createAnalytics(config = CONFIG) {
 
     return {
         getSource,
+        getConsent,
+        hasConsentDecision: () => getConsent() !== null,
+        setConsent,
         trackMenuOpen,
         trackCartOpen,
         trackWhatsAppOrder,

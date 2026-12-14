@@ -7,7 +7,8 @@ import {
     renderStoreStatus,
     openDetailSheet,
     showToast,
-    isAdditionItem
+    isAdditionItem,
+    isTrustedImageUrl
 } from './ui.js';
 import { createCart, resolvePackagingRates } from './cart.js';
 import { initOrder } from './order.js';
@@ -54,6 +55,17 @@ const els = {
     aboutDialog: document.querySelector('#aboutDialog'),
     closeAboutBtn: document.querySelector('#closeAboutBtn'),
     aboutPortfolioLink: document.querySelector('#aboutPortfolioLink'),
+    privacyTriggerBtn: document.querySelector('#privacyTriggerBtn'),
+    privacyDialog: document.querySelector('#privacyDialog'),
+    closePrivacyBtn: document.querySelector('#closePrivacyBtn'),
+    privacyAnalyticsStatus: document.querySelector('#privacyAnalyticsStatus'),
+    privacyToggleAnalyticsBtn: document.querySelector('#privacyToggleAnalyticsBtn'),
+    privacyClearDataBtn: document.querySelector('#privacyClearDataBtn'),
+    privacyActionStatus: document.querySelector('#privacyActionStatus'),
+    cookieBanner: document.querySelector('#cookieBanner'),
+    cookieAcceptBtn: document.querySelector('#cookieAcceptBtn'),
+    cookieEssentialBtn: document.querySelector('#cookieEssentialBtn'),
+    cookiePrivacyBtn: document.querySelector('#cookiePrivacyBtn'),
     toast: document.querySelector('#toast')
 };
 
@@ -230,18 +242,24 @@ async function loadData() {
 
 function getNequiQrUrl() {
     const remoteUrl = String(state.remoteConfig?.qr_nequi_url || '').trim();
-    const fallbackUrl = String(CONFIG.NEQUI_QR_URL || '').trim();
-    return remoteUrl || fallbackUrl;
+    const candidate = remoteUrl || String(CONFIG.NEQUI_QR_URL || '').trim();
+    if (!isTrustedImageUrl(candidate)) return '';
+    return new URL(candidate).href;
 }
 
 function syncNequiQr() {
     const qrUrl = getNequiQrUrl();
     const hasQr = Boolean(qrUrl);
     if (els.openQrBtn) els.openQrBtn.hidden = !hasQr;
-    if (!hasQr && els.nequiQrDialog?.open) {
-        els.nequiQrDialog.close();
+    if (!hasQr) {
+        if (els.nequiQrDialog?.open) els.nequiQrDialog.close();
+        if (els.nequiQrImg) {
+            delete els.nequiQrImg.dataset.qrSrc;
+            els.nequiQrImg.removeAttribute('src');
+        }
+        return;
     }
-    if (els.nequiQrImg && hasQr && els.nequiQrImg.dataset.qrSrc !== qrUrl) {
+    if (els.nequiQrImg && els.nequiQrImg.dataset.qrSrc !== qrUrl) {
         els.nequiQrImg.dataset.qrSrc = qrUrl;
         if (els.nequiQrFrame) els.nequiQrFrame.hidden = false;
         if (els.nequiQrError) els.nequiQrError.hidden = true;
@@ -404,6 +422,112 @@ function initAbout() {
     });
 }
 
+let syncPrivacyState = () => {};
+
+function initPrivacy() {
+    const showPrivacyFeedback = text => {
+        if (!els.privacyActionStatus) return;
+        els.privacyActionStatus.textContent = text;
+        els.privacyActionStatus.hidden = !text;
+    };
+
+    syncPrivacyState = () => {
+        const consent = window.MenuAnalytics?.getConsent?.() ?? null;
+        const isAccepted = consent === 'accepted';
+        const showBanner = consent === null;
+
+        if (els.cookieBanner) els.cookieBanner.hidden = !showBanner;
+        document.body.classList.toggle('has-cookie-banner', showBanner);
+
+        if (els.privacyAnalyticsStatus) {
+            els.privacyAnalyticsStatus.textContent = isAccepted
+                ? 'Analítica opcional (GA4): Activada'
+                : 'Analítica opcional (GA4): Desactivada (solo esenciales)';
+        }
+
+        if (els.privacyToggleAnalyticsBtn) {
+            els.privacyToggleAnalyticsBtn.textContent = isAccepted
+                ? 'Desactivar analítica'
+                : 'Activar analítica';
+            els.privacyToggleAnalyticsBtn.className = isAccepted
+                ? 'btn-secondary privacy-sheet__btn'
+                : 'btn-accent privacy-sheet__btn';
+        }
+    };
+
+    const openPrivacyDialog = () => {
+        if (!els.privacyDialog) return;
+        syncPrivacyState();
+        showPrivacyFeedback('');
+        els.privacyDialog.scrollTop = 0;
+        els.privacyDialog.showModal();
+        els.privacyDialog.focus({ preventScroll: true });
+    };
+
+    if (els.privacyTriggerBtn) {
+        els.privacyTriggerBtn.addEventListener('click', openPrivacyDialog);
+    }
+
+    if (els.cookiePrivacyBtn) {
+        els.cookiePrivacyBtn.addEventListener('click', openPrivacyDialog);
+    }
+
+    if (els.cookieAcceptBtn) {
+        els.cookieAcceptBtn.addEventListener('click', () => {
+            window.MenuAnalytics?.setConsent('accepted');
+            syncPrivacyState();
+            showToast(els.toast, 'Cookies analíticas activadas');
+        });
+    }
+
+    if (els.cookieEssentialBtn) {
+        els.cookieEssentialBtn.addEventListener('click', () => {
+            window.MenuAnalytics?.setConsent('essential');
+            syncPrivacyState();
+            showToast(els.toast, 'Solo funciones esenciales activas');
+        });
+    }
+
+    if (els.closePrivacyBtn && els.privacyDialog) {
+        els.closePrivacyBtn.addEventListener('click', () => els.privacyDialog.close());
+    }
+
+    if (els.privacyDialog) {
+        els.privacyDialog.addEventListener('click', e => {
+            if (e.target === els.privacyDialog) els.privacyDialog.close();
+        });
+    }
+
+    if (els.privacyToggleAnalyticsBtn) {
+        els.privacyToggleAnalyticsBtn.addEventListener('click', () => {
+            const isAccepted = window.MenuAnalytics?.getConsent?.() === 'accepted';
+            const next = isAccepted ? 'essential' : 'accepted';
+            window.MenuAnalytics?.setConsent(next);
+            syncPrivacyState();
+            showPrivacyFeedback(
+                next === 'accepted'
+                    ? 'Analítica opcional activada.'
+                    : 'Analítica opcional desactivada. Solo quedan funciones esenciales.'
+            );
+        });
+    }
+
+    if (els.privacyClearDataBtn) {
+        els.privacyClearDataBtn.addEventListener('click', () => {
+            const hadData = order ? order.hasSavedCustomer() : false;
+            order?.clearCustomerData({ silent: true });
+            syncPrivacyState();
+            showPrivacyFeedback(
+                hadData
+                    ? 'Listo: borramos tus datos guardados de este dispositivo.'
+                    : 'No había datos guardados en este dispositivo.'
+            );
+        });
+    }
+
+    syncPrivacyState();
+}
+
 // Service worker: la carta abre al instante y funciona sin señal
 function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
@@ -423,11 +547,13 @@ order = initOrder({
     getSchedule: () => state.schedule,
     getPackagingRates: () => resolvePackagingRates(state.remoteConfig),
     business: CONFIG.BUSINESS,
-    toastEl: els.toast
+    toastEl: els.toast,
+    onCustomerChange: () => syncPrivacyState()
 });
 initInteractions();
 initNequiQr();
 initAbout();
+initPrivacy();
 registerServiceWorker();
 window.MenuAnalytics?.trackMenuOpen();
 loadData();

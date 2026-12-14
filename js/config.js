@@ -2,7 +2,7 @@ export const CONFIG = {
 API_URL: 'https://script.google.com/macros/s/AKfycbyT-nBzsirQ6_Y1TF-aiAtFR3ATyzmuslHRoFoWd9mDZiqgfIk9T_oKEmpBgVb_vPq4/exec',
 GA4_MEASUREMENT_ID: 'G-KDD6C9188T',
 TRACKING_ENABLED: true,
-PORTFOLIO_URL: '',
+PORTFOLIO_URL: 'https://portfolio-bhertool.pages.dev/',
 NEQUI_QR_URL: 'https://res.cloudinary.com/aenv3vhl/image/upload/v1796460198/qefkzl6kk5ej2i1tyi6v.jpg',
 
 BUSINESS: {
